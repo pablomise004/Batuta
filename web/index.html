@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batuta · Visor de manos</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/estilo.css">
+</head>
+<body data-camara="apagada">
+<header>
+  <h1>Batuta</h1>
+  <p id="estado" role="status">Conectando…</p>
+  <button id="raton" class="interruptor" role="switch" aria-checked="false" disabled>
+    <span class="carril"><span class="bola"></span></span>
+    Mover mi ratón
+  </button>
+  <button id="camara" class="boton" disabled>Encender cámara</button>
+</header>
+
+<main>
+  <section class="escena" aria-label="Lo que ve la cámara">
+    <div class="marco">
+      <canvas id="lienzo" width="1280" height="720"></canvas>
+      <div class="portada">
+        <p id="portada-titulo">La cámara está apagada</p>
+        <p id="portada-texto">La imagen se analiza en tu ordenador: ni se guarda ni sale de aquí.</p>
+        <button id="portada-boton" class="boton" disabled>Encender cámara</button>
+      </div>
+      <p id="aviso" class="aviso" hidden></p>
+      <div id="situacion" class="situacion" role="status" hidden><span></span><i></i></div>
+    </div>
+
+    <div class="barra">
+      <div class="grupo" role="radiogroup" aria-label="Fondo">
+        <button role="radio" data-fondo="camara" aria-checked="true">Cámara</button>
+        <button role="radio" data-fondo="tenue" aria-checked="false">Atenuada</button>
+        <button role="radio" data-fondo="nada" aria-checked="false">Solo lo que entiende</button>
+      </div>
+      <div class="grupo" aria-label="Capas">
+        <button id="rapida" aria-pressed="true" disabled>Cámara rápida</button>
+        <button data-capa="numeros" aria-pressed="false">Números</button>
+        <button data-capa="rastro" aria-pressed="true">Rastro</button>
+        <button data-capa="pantallas" aria-pressed="true">Pantallas</button>
+      </div>
+    </div>
+
+    <div class="fallo">
+      <button id="fallo" class="boton suave" disabled>Ha fallado algo</button>
+      <p id="fallo-texto" role="status">Guarda el último minuto de tus gestos para poder corregirlo. Solo los puntos de la mano, ninguna imagen.</p>
+    </div>
+
+    <section class="gestos" aria-labelledby="t-gestos-titulo">
+      <h3 id="t-gestos-titulo">Gestos</h3>
+      <ul id="leyenda"></ul>
+    </section>
+
+    <ol class="camino" aria-label="Cuánto tarda cada paso">
+      <li><b id="t-fps">–</b><span>imágenes nuevas por segundo</span></li>
+      <li><b id="t-manos">–</b><span>encontrar la mano</span></li>
+      <li><b id="t-gestos">–</b><span>entender el gesto</span></li>
+      <li><b id="t-total">–</b><span>de la cámara a la orden</span></li>
+      <li><b id="t-luz">–</b><span>luz de la imagen</span></li>
+    </ol>
+  </section>
+
+  <aside>
+    <section class="gesto">
+      <h2 id="gesto">Sin mano</h2>
+      <p id="gesto-texto">Levanta una mano delante de la cámara.</p>
+      <ul id="clics" aria-label="Clics detectados">
+        <li data-boton="izquierdo"><b>0</b>izquierdo</li>
+        <li data-boton="derecho"><b>0</b>derecho</li>
+        <li data-boton="rueda"><b>0</b>rueda</li>
+      </ul>
+    </section>
+
+    <section>
+      <h3>Ajustes</h3>
+      <div class="ajuste">
+        <label for="sensibilidad">Sensibilidad del cursor</label><output id="v-sensibilidad"></output>
+        <input id="sensibilidad" type="range" min="0.3" max="3" step="0.1" value="1">
+      </div>
+      <div class="ajuste">
+        <label for="suavidad">Suavidad del cursor</label><output id="v-suavidad"></output>
+        <input id="suavidad" type="range" min="0" max="1" step="0.05" value="0.5">
+      </div>
+      <div class="ajuste">
+        <label for="scroll">Velocidad del scroll</label><output id="v-scroll"></output>
+        <input id="scroll" type="range" min="0.2" max="3" step="0.1" value="1">
+      </div>
+      <div class="ajuste">
+        <label for="firmeza">Firmeza de los clics</label><output id="v-firmeza"></output>
+        <input id="firmeza" type="range" min="0" max="1" step="0.05" value="0.6">
+      </div>
+      <div class="ajuste">
+        <label for="arrastre">Espera para arrastrar</label><output id="v-arrastre"></output>
+        <input id="arrastre" type="range" min="0.3" max="1.5" step="0.1" value="0.8">
+      </div>
+      <button id="avisos" class="interruptor" role="switch" aria-checked="true">
+        <span class="carril"><span class="bola"></span></span>
+        Avisos en la pantalla
+      </button>
+      <p class="nota">Más firmeza: hay que juntar más los dedos, y hay menos clics sin querer. Más suavidad: menos tirones, pero el cursor va algo por detrás de la mano.</p>
+    </section>
+
+    <section>
+      <h3>Dedos</h3>
+      <div id="dedos" class="filas"></div>
+    </section>
+
+    <section>
+      <h3>Distancia al pulgar</h3>
+      <div id="pinzas" class="filas"></div>
+      <p class="nota">Si la barra baja de la marca, es un clic.</p>
+    </section>
+
+    <section class="volumen">
+      <div class="titulo">
+        <h3>En 3D</h3>
+        <div class="grupo" role="radiogroup" aria-label="Aspecto de la mano en 3D">
+          <button role="radio" data-mano="dedos">Dedos</button>
+          <button role="radio" data-mano="real">Real</button>
+        </div>
+      </div>
+      <canvas id="tres" width="608" height="520"></canvas>
+      <canvas id="tres-real" width="456" height="390" hidden></canvas>
+      <p id="sin-3d" class="nota" hidden>Este navegador no puede dibujar la mano real.</p>
+      <div class="giro">
+        <h3>Giro</h3>
+        <svg viewBox="-60 -60 120 120" aria-hidden="true">
+          <circle r="50" class="esfera"/>
+          <path d="M0-50V-43M50 0H43M-50 0H-43M0 50V43" class="marcas"/>
+          <path id="aguja" d="M0 10V-38" class="aguja"/>
+          <circle r="5" class="eje"/>
+        </svg>
+        <p id="giro" class="cifra">–</p>
+      </div>
+    </section>
+  </aside>
+</main>
+<script src="/web/leyenda.js"></script>
+<script src="/web/mano.js"></script>
+<script src="/web/visor.js"></script>
+</body>
+</html>

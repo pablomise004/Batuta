@@ -1,0 +1,102 @@
+import { memo, useCallback, useRef, useState } from "react";
+import { Opciones } from "./liquido.jsx";
+
+// ── Lo que eliges en la isla se guarda en su ventana ──
+
+const DE_FABRICA = { vista: "mano", grande: false, datos: [], isla: "mini", musica: "spotify" };
+
+export function useGustos() {
+  const [gustos, poner] = useState(() => {
+    try { return { ...DE_FABRICA, ...JSON.parse(localStorage.getItem("isla")) }; } catch { return DE_FABRICA; }
+  });
+  const cambiar = useCallback((nuevo) => poner((antes) => {
+    const todo = { ...antes, ...(typeof nuevo === "function" ? nuevo(antes) : nuevo) };
+    localStorage.setItem("isla", JSON.stringify(todo));
+    return todo;
+  }), []);
+  return [gustos, cambiar];
+}
+
+// ── Datos en directo ──
+
+const cifra = (n, d = 0) => n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const suya = (e) => e.manos?.find((m) => m.principal);
+
+export const DATOS = {
+  fotos: { nombre: "Fotos", valor: (e) => `${cifra(e.fps)} /s` },
+  retraso: { nombre: "Retraso", valor: (e) => `${cifra(e.ms.total)} ms` },
+  luz: { nombre: "Luz", valor: (e) => `${cifra((e.luz / 255) * 100)} %` },
+  pinza: { nombre: "Pulgar a índice", valor: (e) => (suya(e) ? `${cifra(suya(e).pinzas.indice * 100)} %` : "–") },
+  giro: { nombre: "Giro", valor: (e) => (suya(e) ? `${suya(e).giro}°` : "–") },
+  cursor: { nombre: "Cursor", valor: (e) => e.cursor.join(", ") },
+};
+
+/** Los datos elegidos, refrescados unas 6 veces por segundo: más deprisa no se leen. */
+export function Datos({ e, cuales }) {
+  const visto = useRef({ t: 0, e });
+  const ahora = performance.now();
+  if (ahora - visto.current.t > 160) visto.current = { t: ahora, e };
+  return (
+    <dl className="datos">
+      {Object.keys(DATOS).filter((d) => cuales.includes(d)).map((d) => (
+        <div key={d}><dt>{DATOS[d].nombre}</dt><dd>{DATOS[d].valor(visto.current.e)}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
+// ── El panel ──
+
+const Mini = ({ children }) => <svg className="mini" viewBox="0 0 40 24" aria-hidden="true"><rect x="1" y="1" width="38" height="22" rx="4" />{children}</svg>;
+// Una mano abierta: cada dedo es un trazo gordo de punta redonda, y la palma los une
+const DEDITOS = [
+  ["pulgar", "M18.5 20.5 15.5 18 12.8 14.2"], ["indice", "M19.5 20.5 17.3 12.5 16.2 6.8"], ["corazon", "M20 20.5 19.9 12 19.8 4.6"],
+  ["anular", "M20.5 20.5 22.5 12.4 23.3 5.8"], ["menique", "M21 20.5 24.8 13.6 26.5 9"],
+];
+const Silueta = () => (
+  <g className="silueta">
+    <path className="palma" d="M16.2 12.5h9.7c0 4-.7 6.3-2.3 8.200V23h-6v-2c-1.4-1.8-2-3.5-1.4-8.5z" />
+    {DEDITOS.map(([d, trazo]) => <path key={d} d={trazo} />)}
+  </g>
+);
+const Huesos = () => DEDITOS.map(([d, trazo]) => <path key={d} className="hueso" d={trazo} style={{ stroke: `var(--${d})` }} />);
+const Paisaje = () => <path className="lleno" d="M1.8 17c4-5 7-5 10.5-1.500s8 1.5 12-2 8-4 13.9-1v7q0 2.7-2.7 2.7h-31q-2.7 0-2.7-2.7z" />;
+const VISTAS = [
+  { id: "camara", texto: "Cámara", dibujo: <Mini><Paisaje /><Silueta /><Huesos /></Mini> },
+  { id: "tenue", texto: "Atenuada", dibujo: <Mini><g opacity="0.35"><Paisaje /><Silueta /></g><Huesos /></Mini> },
+  { id: "mano", texto: "Dedos", dibujo: <Mini><Huesos /></Mini> },
+  { id: "3d", texto: "Mano 3D", dibujo: <Mini><g className="piel"><Silueta /></g></Mini> },
+  { id: "punto", texto: "Punto", dibujo: <Mini><circle className="lleno" cx="24" cy="10" r="3.5" /></Mini> },
+];
+const ISLAS = [{ id: "mini", texto: "Minimizada" }, { id: "entera", texto: "Entera" }];
+const MUSICAS = [{ id: "spotify", texto: "Spotify" }, { id: "todo", texto: "Todo" }, { id: "nada", texto: "No" }];
+const TAMANOS = [{ id: "chico", texto: "Pequeño" }, { id: "grande", texto: "Grande" }];
+
+export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla }) {
+  const alternar = (d) => cambiar(({ datos }) => ({ datos: datos.includes(d) ? datos.filter((x) => x !== d) : [...datos, d] }));
+  return (
+    <>
+      <header>
+        <h2>Ajustes</h2>
+        <button className="volver" onClick={alCerrar} aria-label="Cerrar ajustes"><Dibujo de="cerrar" /></button>
+      </header>
+      <h3>Qué se ve en el recuadro</h3>
+      <Opciones nombre="Qué se ve en el recuadro" opciones={VISTAS} valor={gustos.vista} alElegir={(vista) => cambiar({ vista })} />
+      <Opciones nombre="Tamaño del recuadro" opciones={TAMANOS} valor={gustos.grande ? "grande" : "chico"} alElegir={(t) => cambiar({ grande: t === "grande" })} />
+      <div className="pareja">
+        <div><h3>Cuando no la usas</h3><Opciones nombre="Cómo está la isla cuando no la usas" opciones={ISLAS} valor={gustos.isla} alElegir={(isla) => cambiar({ isla })} /></div>
+        <div><h3>Enseñar la música</h3><Opciones nombre="Qué música se enseña" opciones={MUSICAS} valor={gustos.musica} alElegir={(musica) => cambiar({ musica })} /></div>
+      </div>
+      <h3>Datos en directo</h3>
+      <div className="fichas">
+        {Object.entries(DATOS).map(([d, { nombre }]) => (
+          <button key={d} aria-pressed={gustos.datos.includes(d)} onClick={() => alternar(d)}><i />{nombre}</button>
+        ))}
+      </div>
+      <div className="mas">
+        <button onClick={porDentro}><Dibujo de="ojo" />Por dentro</button>
+        {pantallas > 1 && <button onClick={otraPantalla}><Dibujo de="pantallas" />Otra pantalla</button>}
+      </div>
+    </>
+  );
+});

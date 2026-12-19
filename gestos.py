@@ -1,0 +1,766 @@
+"""De 21 puntos a un gesto, y de un gesto a una orden de ratón.
+
+Aquí no hay cámara ni ventanas: solo geometría y tiempos, para poder probarlo aparte.
+Los puntos llegan ya en espejo y numerados como en MediaPipe:
+
+    0 muñeca · 1-4 pulgar · 5-8 índice · 9-12 corazón · 13-16 anular · 17-20 meñique
+"""
+
+import math
+from collections import deque
+from dataclasses import dataclass, field
+
+import numpy as np
+
+DEDOS = {
+    "pulgar": (1, 2, 3, 4),
+    "indice": (5, 6, 7, 8),
+    "corazon": (9, 10, 11, 12),
+    "anular": (13, 14, 15, 16),
+    "menique": (17, 18, 19, 20),
+}
+
+# Qué botón pulsa cada dedo al juntarse con el pulgar
+BOTONES = {"indice": "izquierdo", "corazon": "derecho", "anular": "rueda"}
+PINZABLES = (*BOTONES, "menique")  # el meñique se reconoce, pero todavía no hace nada
+
+# Distancias de pinza, medidas en «palmas» (de la muñeca al nudillo del corazón),
+# así dan lo mismo con la mano cerca o lejos de la cámara.
+# La distancia a la que cuenta como pinza se ajusta con la «firmeza» (ver Control).
+# La cámara ve bien si dos puntas se tocan de lado a lado, pero la profundidad se la inventa: con los
+# dedos cerrados de una grabación real decía que el índice estaba 2 cm por delante. Por eso cuenta la mitad.
+PINZA_FONDO = 0.5
+PINZA_MARGEN = 0.13  # para soltar hay que separarse esto más (evita rebotes)
+PINZA_AVISA = 0.50  # el cursor se congela un poco antes, para no fallar al pinchar
+
+# Alcance de un dedo: distancia de la punta a la muñeca entre la del nudillo de en medio
+# a la muñeca. En fotos reales, doblado da 0,75 o menos y estirado 1,17 o más.
+ESTIRADO = 1.10
+RECOGIDO = 0.85
+
+# Lo recto que está un dedo en sí, mire hacia donde mire: del nudillo a la punta en línea recta,
+# entre lo que miden sus huesos. Con una mano real: estirado 0,92 o más, recogido 0,70 o menos.
+RECTO = 0.80
+SIGUE_RECTO = 0.72  # en pleno scroll los dedos se curvan un poco al bajar
+
+# El cursor recorre lo que le queda de pantalla mientras la mano recorre lo que le queda de cámara,
+# así que los dos llegan al final a la vez. Despacio va por detrás de esa cuenta, para apuntar
+# fino, y rápido por delante; aun así el final sigue coincidiendo, porque se rehace a cada paso.
+PARTE_LENTA, PARTE_RAPIDA = 0.55, 2.2
+# Cámara que se deja sin usar por cada lado. El final tiene que llegar con la mano entera dentro:
+# en cuanto se corta la punta del dedo o la muñeca, MediaPipe se inventa dónde están.
+MARGEN = {"izquierda": 0.12, "derecha": 0.12, "arriba": 0.08, "abajo": 0.08}
+ULTIMO_TRAMO = 0.3  # altos de imagen
+RECORRIDO_MINIMO = 1500  # píxeles por alto de imagen: menos, y el cursor parecería pegado
+RECORRIDO_MAXIMO = 14000  # más, y no habría quien apuntara
+VEL_LENTA, VEL_RAPIDA = 0.12, 0.9  # altos de imagen por segundo
+VEL_QUIETA = 0.05  # por debajo de esto es el pulso, no un movimiento
+ORILLA = 0.15  # desde qué distancia del borde de la imagen se empieza a avisar
+TE_SALES = 0.65  # de 0 a 1, cuándo se dice además con palabras
+CERCA, LEJOS = 0.45, 0.08  # tamaños de la palma (en altos de imagen) con los que falla más
+DE_CANTO = 0.28  # ancho de la palma entre su largo: de lado, unos dedos tapan a otros
+PALMA_NORMAL = 0.20  # tamaño de la palma (en altos de imagen) a distancia normal
+
+
+def recorrido(velocidad, pantalla, camara, lejos=1.0):
+    """Píxeles que se mueve el cursor por cada alto de imagen que se mueve la mano, en un eje.
+
+    `pantalla` son los píxeles que quedan en ese sentido y `camara` lo que le queda a la mano.
+    `lejos` es mayor que 1 si la mano está lejos: se ve moverse menos.
+    """
+    k = min(max((velocidad - VEL_LENTA) / (VEL_RAPIDA - VEL_LENTA), 0), 1)
+    k = k * k * (3 - 2 * k)
+    quieta = min(velocidad / VEL_QUIETA, 1) ** 2
+    justo = pantalla / max(camara, 0.04) * max(lejos, 1.0)
+    # En el último tramo ya no se puede ir por detrás, o no daría tiempo a llegar
+    lenta = 1 - (1 - PARTE_LENTA) * min(camara / ULTIMO_TRAMO, 1)
+    justo *= lenta + (PARTE_RAPIDA - lenta) * k
+    return quieta * min(max(justo, RECORRIDO_MINIMO * lejos), RECORRIDO_MAXIMO)
+
+
+def _dist(a, b):
+    return float(np.linalg.norm(a - b))
+
+
+def analizar(puntos, ancho, alto, mundo=None):
+    """Mide una mano. `puntos` son 21 (x, y, z) normalizados de 0 a 1.
+
+    `mundo` son los mismos puntos en metros: aciertan más con la profundidad, que es lo que
+    hace falta cuando los dedos apuntan hacia la cámara.
+    """
+    p = np.asarray(puntos, dtype=float) * (ancho, alto, ancho)
+    palma = max(_dist(p[0], p[9]), 1e-6)
+
+    alcance = {
+        dedo: _dist(p[punta], p[0]) / max(_dist(p[medio], p[0]), 1e-6)
+        for dedo, (_, medio, _, punta) in DEDOS.items()
+    }
+    # El pulgar casi siempre está recto: lo que cambia es si se aparta de la palma.
+    alcance["pulgar"] = _dist(p[4], p[17]) / palma
+    pinzas = {dedo: _dist(p[4] * (1, 1, PINZA_FONDO), p[DEDOS[dedo][3]] * (1, 1, PINZA_FONDO)) / palma for dedo in PINZABLES}
+    estirado = {dedo: a > ESTIRADO for dedo, a in alcance.items()}
+    real = p if mundo is None else np.asarray(mundo, dtype=float)
+    recto = {dedo: _recto(real[list(DEDOS[dedo])]) for dedo in ("indice", "corazon", "anular", "menique")}
+    huecos = _huecos(puntos)
+    bordes = {lado: min(max(1 - hueco / ORILLA, 0.0), 1.0) for lado, hueco in huecos.items()}
+    unidad = {"izquierda": ancho / alto, "derecha": ancho / alto}  # todo en altos de imagen
+
+    # Giro de la mano: 0 = dedos hacia arriba, positivo = hacia la derecha
+    eje = p[9] - p[0]
+    giro = math.degrees(math.atan2(eje[0], -eje[1]))
+
+    return {
+        "puntos": puntos,
+        "palma": palma / alto,
+        # Los nudillos apenas se mueven al juntar los dedos. La punta del índice sí, y si
+        # llevara ella el cursor, cada clic lo movería.
+        "nudillo": (p[5][:2] + p[9][:2]) / 2 / alto,
+        "queda": {lado: max(h * unidad.get(lado, 1) - MARGEN[lado], 0.0) for lado, h in huecos.items()},
+        "bordes": bordes,
+        "borde": max(bordes, key=bordes.get) if max(bordes.values()) >= TE_SALES else None,
+        "ancho": _dist(p[5][:2], p[17][:2]) / max(_dist(p[0][:2], p[9][:2]), 1e-6),
+        "alcance": alcance,
+        "estirado": estirado,
+        "recto": recto,
+        # Cuánto asoman índice y corazón por encima de sus nudillos, en palmas. No cambia al mover
+        # la mano entera: es lo que lleva el scroll. Vale el que esté más alto, y así doblar uno
+        # solo (para volver a apuntar) no cuenta como bajar los dos
+        "altura": float(real[[5, 9], 1].mean() - real[[8, 12], 1].min()) / max(_dist(real[0], real[9]), 1e-6),
+        "pinzas": pinzas,
+        "giro": giro,
+        "postura": _postura(alcance, estirado, pinzas),
+        # Los dedos que se salen de la imagen son inventados: con ellos no se empieza ningún clic
+        "entera": all(0 < puntos[i][0] < 1 and 0 < puntos[i][1] < 1 for i in (4, 8, 12, 16)),
+    }
+
+
+def _recto(huesos):
+    largo = sum(_dist(a, b) for a, b in zip(huesos, huesos[1:]))
+    return _dist(huesos[0], huesos[-1]) / max(largo, 1e-9)
+
+
+def _huecos(puntos):
+    """Cuánto sitio le queda a la mano por cada lado de la imagen, de 0 a 1."""
+    x, y = [q[0] for q in puntos], [q[1] for q in puntos]
+    return {
+        "izquierda": min(x),
+        "derecha": 1 - max(x),
+        "arriba": min(y),
+        "abajo": 1.08 - max(y),  # la muñeca puede asomar un poco por debajo
+    }
+
+
+def _postura(alcance, estirado, pinzas):
+    indice, corazon = estirado["indice"], estirado["corazon"]
+    anular, menique = estirado["anular"], estirado["menique"]
+    if indice and corazon and anular and menique:
+        # Con el pulgar pegado a un dedo es una pinza, por muy estirado que parezca de frente
+        return "palma" if min(pinzas.values()) > 0.33 else "libre"
+    if indice and corazon and not anular and not menique:
+        return "dos"
+    if indice and not corazon and not anular:
+        return "apuntar"
+    if all(alcance[d] < RECOGIDO for d in ("indice", "corazon", "anular", "menique")):
+        return "pulgar" if estirado["pulgar"] else "puno"
+    return "libre"
+
+
+def mano_abierta(mano, dedo):
+    """Si los demás dedos están estirados: entonces la pinza es a propósito."""
+    a = mano["alcance"]
+    if dedo == "corazon":  # el índice, y además otro que no sea el que suele acompañarlo
+        return a["indice"] > 1.05 and max(a["anular"], a["menique"]) > 1.0
+    return all(a[d] > 1.0 for d in ("indice", "corazon", "anular", "menique") if d != dedo)
+
+
+def pinza_posible(mano, dedo):
+    """Un dedo metido en el puño roza el pulgar sin querer: eso no cuenta como pinza."""
+    return mano["alcance"][dedo] > (0.6 if mano_abierta(mano, dedo) else RECOGIDO)
+
+
+def parecido(mano, dedo):
+    """Lo que parece que se junta con el pulgar: cuanto menos, más. Para elegir entre dedos.
+
+    Cuando unos dedos tapan a otros, las distancias se parecen mucho. Pero el que pincha se
+    dobla y los demás no, así que a un dedo recto se le suma distancia.
+    """
+    recto = min(max((mano["alcance"][dedo] - 1.10) / 0.15, 0.0), 1.0)
+    return mano["pinzas"][dedo] + 0.12 * recto
+
+
+class FiltroSuave:
+    """Filtro One Euro: quita el temblor al ir despacio y casi no retrasa al ir rápido."""
+
+    def __init__(self, corte_min=1.5, beta=12.0, corte_vel=1.0):
+        self.corte_min, self.beta, self.corte_vel = corte_min, beta, corte_vel
+        self.reiniciar()
+
+    def reiniciar(self):
+        self.x = self.v = self.t = None
+
+    @staticmethod
+    def _alfa(corte, dt):
+        r = 2 * math.pi * corte * dt
+        return r / (r + 1)
+
+    def __call__(self, valor, t):
+        valor = np.asarray(valor, dtype=float)
+        if self.t is None or t <= self.t:
+            self.x, self.v, self.t = valor, np.zeros_like(valor), t
+            return valor
+        dt = t - self.t
+        a = self._alfa(self.corte_vel, dt)
+        self.v = a * (valor - self.x) / dt + (1 - a) * self.v
+        a = self._alfa(self.corte_min + self.beta * float(np.linalg.norm(self.v)), dt)
+        self.x = a * valor + (1 - a) * self.x
+        self.t = t
+        return self.x
+
+
+@dataclass
+class Control:
+    """Sigue la mano que manda y decide qué haría el ratón.
+
+    El cursor cuenta cuánto se mueve la mano, no dónde está, pero va repartiendo lo que queda
+    de pantalla entre lo que queda de cámara: no te quedas sin sitio a medio camino.
+
+    `paso` devuelve una lista de órdenes: ("mover", dx, dy) en píxeles, ("clic", boton),
+    ("doble", boton), ("pulsar", boton), ("soltar", boton), ("girar", cantidad),
+    ("rebobinar", t) al sitio donde estaba el cursor en ese momento y ("volver",) al del
+    último clic.
+    """
+
+    ESPERA_POSTURA = 0.10  # una postura tiene que durar esto para contar
+    # La cámara pierde la mano a ratos. Si vuelve antes de esto, se sigue donde se estaba:
+    PERDIDA = 0.6  # lo normal
+    PERDIDA_ARRASTRANDO = 1.0  # para no dejar caer lo que llevas
+    PERDIDA_AL_SALIR = 0.25  # si estaba en la orilla, es que se ha ido
+    SIN_VERLA = 0.15  # tras no verla más que esto, lo que se haya movido mientras no cuenta
+    QUIETO_TRAS_SOLTAR = 0.6  # tras un clic el cursor espera, por si viene otro…
+    MOVER_LA_MANO = 0.035  # …salvo que la mano se desplace esto (en altos de imagen)
+    CERRANDO = 0.12  # en palmas, lo que se acerca el pulgar en 0,2 s cuando vas a pinchar
+    CASI_DURA = 0.12  # si deja de acercarse este rato, es que no ibas a pinchar
+    CLIC_MINIMO = 0.06  # una pinza más corta que esto es ruido
+    # Derecho y rueda: hay que mantener la pinza, para no hacerlos al pasar
+    ESPERA_CLARA = 0.08  # con la mano abierta y sin duda de qué dedo es
+    ESPERA_OTROS = 0.20  # si no se ve tan claro
+    CALMA = 0.35  # tras scroll, palma o puño, los dedos se cruzan: aún no hay clics
+    CIERRE = 0.8  # una pinza de verdad se cierra en menos que esto
+    DOBLE_CLIC = 0.95  # dos clics en este tiempo son un doble clic
+    DOBLE_CLIC_WINDOWS = 0.45  # Windows solo lo acepta si van más seguidos que esto
+    SCROLL_EN_SERIO = 0.4  # hasta aquí, índice y corazón pueden ir camino de una pinza
+    PARPADEO = 0.35  # si el scroll se corta menos que esto, sigue donde iba
+    ESPERA_PAUSA = 0.7  # puño mantenido para pausar o seguir
+
+    sensibilidad: float = 1.0
+    sensibilidad_scroll: float = 1.0
+    firmeza: float = 0.6  # 0 = basta con acercar los dedos, 1 = hay que apretarlos
+    espera_arrastre: float = 0.8  # segundos de pinza mantenida antes de poder arrastrar
+    # Píxeles que le quedan al cursor por cada lado. Lo pone el motor en cada fotograma.
+    pantalla: dict = field(
+        default_factory=lambda: {"izquierda": 960.0, "derecha": 960.0, "arriba": 540.0, "abajo": 540.0}
+    )
+    pausado: bool = False
+    postura: str = "libre"
+    pinza: str | None = None
+    menique: bool = False  # el pulgar está tocando el meñique
+    congelado: bool = False
+    armado: bool = False  # ya ha pasado la espera: si mueves la mano, arrastras
+    arrastrando: bool = False
+    doble: bool = False
+    hecho: bool = False  # el clic derecho o de rueda de esta pinza ya se ha dado
+    borde: str | None = None
+    bordes: dict = field(default_factory=dict)
+    palma: float = PALMA_NORMAL
+    de_canto: bool = False
+    origen_scroll: float | None = None
+    velocidad_scroll: float = 0.0
+    filtro: FiltroSuave = field(default_factory=FiltroSuave)
+    filtro_dedos: FiltroSuave = field(default_factory=lambda: FiltroSuave(corte_min=2.0, beta=3.0))
+
+    _candidata: str = "libre"
+    _desde: float = 0.0
+    _cuenta: int = 0
+    _otro: int = 0
+    _espera_otros: float = ESPERA_OTROS
+    _sueltos: int = 0
+    _t_dos: float = 0.0
+    _t_scroll: float = -10.0
+    _tope: float = 0.0
+    _t_asiento: float = 0.0
+    _t_vuelta: float | None = None  # desde cuándo los dedos están volviendo a su sitio
+    _quietos: tuple = (0.0, 0.0)  # última altura de los dedos, y desde cuándo no se apartan de ella
+    _dedo_cuenta: str | None = None
+    _distancias: deque = field(default_factory=lambda: deque(maxlen=40))
+    _t: float = 0.0
+    _t_pinza: float = 0.0
+    _t_clic: float = -10.0
+    _t_soltar: float = -10.0
+    _t_vista: float = -10.0
+    _t_calma: float = -10.0
+    _tras_palma: bool = False
+    _t_puno: float | None = None
+    _puno_usado: bool = False
+    _t_casi: float | None = None
+    _t_antes: float | None = None
+    _punto: np.ndarray | None = None
+    _palma: float | None = None
+    _ancla: np.ndarray | None = None
+    _lado: str | None = None
+    _orilla: str | None = None  # lado de la cámara en el que está la mano, falte pantalla o no
+    _hay_mano: bool = False
+
+    @property
+    def pinza_entra(self):
+        return 0.34 - 0.18 * self.firmeza
+
+    @property
+    def pinza_sale(self):
+        return self.pinza_entra + PINZA_MARGEN
+
+    def paso(self, mano, t, lado=None):
+        ordenes = []
+        dt = min(t - self._t_antes, 0.1) if self._t_antes is not None else 0.033
+        self._t_antes = self._t = t
+
+        if mano is None:
+            if t - self._t_vista > self.espera_perdida:
+                ordenes += self.soltar_todo()
+                self.borde = self._orilla
+                self.bordes = {self.borde: 1.0} if self.borde else {}
+            return ordenes
+        if self._lado is not None and lado != self._lado:  # es otra mano: se empieza de cero
+            ordenes += self.soltar_todo()
+        if self._hay_mano:
+            self._recuperar(mano, t - self._t_vista)
+        self._t_vista, self._lado, self._hay_mano = t, lado, True
+        self._orilla, self.palma = mano["borde"], mano["palma"]
+        # Acercarse al final de la cámara solo importa si al cursor le falta pantalla por ese lado
+        # y solo al mover: con la mano abierta se está volviendo al centro
+        mueve = self.postura == "apuntar" or self.pinza is not None
+        self.bordes = {l: v * min(self.pantalla[l] / 300, 1) * mueve for l, v in mano["bordes"].items()}
+        mayor = max(self.bordes, key=self.bordes.get)
+        self.borde = mayor if self.bordes[mayor] >= TE_SALES else None
+        self.de_canto = mano["ancho"] < (DE_CANTO * 1.5 if self.de_canto else DE_CANTO)
+
+        self._actualizar_postura(mano, t)
+        ordenes += self._actualizar_pausa(mano, t)
+        if self.pausado:
+            return ordenes
+        ordenes += self._actualizar_pinza(mano, t)
+        ordenes += self._actualizar_cursor(mano, t, dt)
+        ordenes += self._actualizar_scroll(mano, t, dt)
+        return ordenes
+
+    @property
+    def vista(self):
+        """Cuándo se vio la mano por última vez."""
+        return self._t_vista
+
+    @property
+    def con_mano(self):
+        return self._hay_mano
+
+    @property
+    def espera_perdida(self):
+        """Cuánto se espera a que vuelva la mano antes de soltarlo todo."""
+        if self.armado:
+            return self.PERDIDA_ARRASTRANDO
+        return self.PERDIDA_AL_SALIR if self._orilla else self.PERDIDA
+
+    @property
+    def ocupada(self):
+        """Si la mano está haciendo algo. Mientras, otra mano no puede quitarle el sitio."""
+        if not self._hay_mano:
+            return False
+        if self.pausado:
+            return self._t_puno is not None
+        return bool(self.pinza) or self.postura in ("apuntar", "dos") or self._t_puno is not None
+
+    def _recuperar(self, mano, hueco):
+        """La mano ha vuelto tras `hueco` segundos sin verla: ese rato es como si no hubiera pasado."""
+        if hueco <= self.SIN_VERLA:
+            return
+        self._t_pinza += hueco
+        self._t_asiento += hueco
+        if self._t_puno is not None:
+            self._t_puno += hueco
+        # El cursor sigue desde donde está, sin saltar lo que la mano se haya movido mientras
+        self._punto = None
+        self.filtro.reiniciar()
+        if self._ancla is not None:
+            self._ancla = mano["nudillo"]
+
+    def soltar_todo(self):
+        """Deja el ratón libre. Se llama al perder la mano, al pausar, al apagar y al cerrar.
+
+        La pausa no se quita: si has pausado, sigue así aunque la mano se vaya y vuelva.
+        """
+        ordenes = [("soltar", "izquierdo")] if self.armado else []
+        self.pinza = self._ancla = self.origen_scroll = self._lado = self._t_casi = None
+        self.congelado = self.armado = self.arrastrando = self.doble = self.hecho = self.menique = False
+        self._hay_mano = self._puno_usado = False
+        self._t_puno = None
+        self.velocidad_scroll = 0.0
+        self.postura = self._candidata = "libre"
+        self._cuenta = self._otro = self._sueltos = 0
+        self._t_scroll = -10.0
+        self._distancias.clear()
+        self._punto = self._palma = None
+        self.filtro.reiniciar()
+        return ordenes
+
+    @property
+    def gesto(self):
+        if self.pinza:
+            return "arrastrar" if self.armado else "pinza_" + self.pinza
+        return "pinza_menique" if self.menique else self.postura
+
+    @property
+    def espera(self):
+        """De 0 a 1, cuánto llevas de lo que se consigue manteniendo el gesto, o lo rápido del scroll."""
+        if self._t_puno is not None and not self._puno_usado:
+            return min((self._t - self._t_puno) / self.ESPERA_PAUSA, 1.0)
+        if self.origen_scroll is not None:
+            return abs(self.velocidad_scroll) / self.SCROLL_MAXIMO
+        if self.pinza == "indice":
+            return min((self._t - self._t_pinza) / self.espera_arrastre, 1.0)
+        if self.pinza:
+            return min((self._t - self._t_pinza) / self._espera_otros, 1.0)
+        return 0.0
+
+    @property
+    def situacion(self):
+        """En una palabra, qué pasa con el cursor. None: se mueve con normalidad."""
+        if self._t_puno is not None and not self._puno_usado:
+            return "reanudando" if self.pausado else "pausando"
+        if self.pausado:  # da igual dónde esté la mano: en pausa no hace falta verla
+            return "pausado" if self.postura == "puno" else "sigue_pausado"
+        if not self._hay_mano:
+            return "fuera" if self.borde else "sin_mano"
+        if self._puno_usado:
+            return "reanudado"
+        if self.pinza == "indice":
+            if self.armado:
+                return "arrastrando" if self.arrastrando else "armado"
+            return "doble" if self.doble else "esperando"
+        if self.pinza:
+            return BOTONES[self.pinza] if self.hecho else "casi_" + BOTONES[self.pinza]
+        if self.postura == "dos":
+            return "scroll"
+        if self.postura == "apuntar":
+            if self.borde:
+                return "borde"
+            if self.palma > CERCA or self.palma < LEJOS:
+                return "cerca" if self.palma > CERCA else "lejos"
+            return "canto" if self.de_canto else None
+        return self.postura if self.postura == "palma" else "libre"
+
+    def _actualizar_postura(self, mano, t):
+        nueva, alcance, pinzas = mano["postura"], mano["alcance"], mano["pinzas"]
+        indice, corazon = alcance["indice"], alcance["corazon"]
+        # Al mover la mano el índice se tuerce un poco: mientras sea el más estirado, se sigue
+        if self.postura == "apuntar" and nueva == "libre":
+            if indice > 0.92 and indice > corazon + 0.05:
+                nueva = "apuntar"
+        # Scroll: cuenta que los dos dedos estén rectos, apunten hacia donde apunten, porque
+        # al moverlos arriba y abajo su distancia a la muñeca cambia
+        recto = mano["recto"]
+        dos, otros = min(recto["indice"], recto["corazon"]), max(recto["anular"], recto["menique"])
+        if self.postura == "dos":
+            if nueva != "palma" and dos > SIGUE_RECTO:
+                nueva = "dos"
+        # No se entra con el pulgar pegado a un dedo: eso es ir a hacer clic
+        elif nueva == "dos" and (dos < RECTO or min(pinzas["indice"], pinzas["corazon"]) < 0.40):
+            nueva = "libre" if recto["corazon"] > RECTO else "apuntar"
+        elif nueva in ("libre", "apuntar") and dos > 0.88 and otros < 0.70 and min(pinzas[d] for d in BOTONES) > 0.40:
+            nueva = "dos"  # los dos apuntando hacia la pantalla
+        if nueva != self._candidata:
+            self._candidata, self._desde = nueva, t
+        if t - self._desde >= self.ESPERA_POSTURA:
+            self.postura = self._candidata
+        if self.postura != "dos":
+            self._t_dos = t
+        scroll = t - self._t_dos > self.SCROLL_EN_SERIO or self.velocidad_scroll != 0
+        if self.postura in ("palma", "puno") or (self.postura == "dos" and scroll):
+            self._t_calma = t
+            self._tras_palma = self.postura == "palma"
+
+    def _actualizar_pausa(self, mano, t):
+        """Puño mantenido: apaga todo. Hay que abrir la mano antes de poder repetirlo."""
+        # Solo con la mano más o menos derecha, para que no salte al escribir en el teclado
+        if self.pinza or self.postura == "dos" or mano["postura"] != "puno" or abs(mano["giro"]) > 60:
+            if self.postura != "puno":
+                self._t_puno, self._puno_usado = None, False
+            return []
+        if self._t_puno is None:
+            self._t_puno = t
+        if self._puno_usado or t - self._t_puno < self.ESPERA_PAUSA:
+            return []
+        self.pausado = not self.pausado
+        ordenes = self.soltar_todo()
+        self._hay_mano = self._puno_usado = True
+        self.postura = self._candidata = "puno"
+        self._t_puno, self._t_calma = t, t
+        return ordenes
+
+    def _actualizar_pinza(self, mano, t):
+        distancias = dict(mano["pinzas"])
+        if not pinza_posible(mano, "indice"):
+            distancias["indice"] = 2.0  # metido en el puño cuenta como lejos, aunque roce el pulgar
+        self._distancias.append((t, distancias))
+        if self.pinza:
+            return self._seguir_pinza(mano, t)
+
+        posibles = [d for d in BOTONES if pinza_posible(mano, d)]
+        dedo = min(posibles, key=lambda d: parecido(mano, d), default=None)
+        if not mano["entera"]:
+            self._t_calma, self._tras_palma = t, False
+        self._mirar_menique(mano, dedo)
+        calma = t - self._t_calma < self.CALMA
+        if calma and dedo and self._tras_palma:
+            calma = not mano_abierta(mano, dedo)  # de mano abierta a pinza se puede ir directo
+        if dedo is None or self.menique or mano["pinzas"][dedo] > self.pinza_entra or calma:
+            self._cuenta, self._dedo_cuenta = 0, None
+            return []
+        # Una pinza es un movimiento: el pulgar descansando junto a un dedo no cuenta
+        recientes = [(cuando, d[dedo]) for cuando, d in self._distancias if t - cuando < self.CIERRE]
+        separados = max(distancia for _, distancia in recientes)
+        if separados < self.pinza_entra + 0.12:
+            return []
+        empezo = max(cuando for cuando, distancia in recientes if distancia > separados * 0.85)
+        self._cuenta = self._cuenta + 1 if dedo == self._dedo_cuenta else 1
+        self._dedo_cuenta = dedo
+        if self._cuenta < 2:  # dos fotogramas seguidos, por si es ruido
+            return []
+        self._cuenta = self._otro = self._sueltos = 0
+        self.pinza, self._t_pinza, self.hecho = dedo, t, False
+        self.doble = dedo == "indice" and t - self._t_clic < self.DOBLE_CLIC
+        # El cursor vuelve a donde estaba cuando los dedos empezaron a cerrarse
+        return [("volver",)] if self.doble else [("rebobinar", empezo)]
+
+    def _mirar_menique(self, mano, otro):
+        """Si el pulgar está con el meñique, que no cuente como clic del anular, que está al lado."""
+        tope = self.pinza_sale if self.menique else self.pinza_entra
+        cerca = mano["pinzas"]["menique"] < tope and pinza_posible(mano, "menique")
+        self.menique = cerca and (otro is None or parecido(mano, "menique") < parecido(mano, otro))
+
+    def _seguir_pinza(self, mano, t):
+        self._corregir_dedo(mano, t)
+        dedo, duracion = self.pinza, t - self._t_pinza
+        # Con los dedos tapados la medida salta: para soltar hacen falta dos fotogramas, o uno claro
+        distancia = mano["pinzas"][dedo]
+        self._sueltos = self._sueltos + 1 if distancia >= self.pinza_sale else 0
+        if self._sueltos < 2 and distancia < self.pinza_sale + 0.25:
+            if dedo == "indice":
+                if not self.armado and duracion >= self.espera_arrastre:
+                    # El botón no se pulsa hasta aquí: un clic normal nunca puede seleccionar nada
+                    self.armado, self._ancla = True, mano["nudillo"]
+                    return [("pulsar", "izquierdo")]
+            elif not self.hecho:
+                clara = mano_abierta(mano, dedo) and self._sin_duda(mano, dedo)
+                self._espera_otros = self.ESPERA_CLARA if clara else self.ESPERA_OTROS
+                if duracion >= self._espera_otros:
+                    self.hecho = True
+                    return [("clic", BOTONES[dedo])]
+            return []
+
+        armado, doble = self.armado, self.doble
+        self.pinza = None
+        self.armado = self.arrastrando = self.doble = self.hecho = False
+        self._t_soltar, self._ancla = t, mano["nudillo"]
+        if armado:
+            self._t_clic = -10.0
+            return [("soltar", "izquierdo")]
+        if dedo != "indice" or duracion < self.CLIC_MINIMO:
+            return []
+        if not doble:
+            self._t_clic = t
+            return [("clic", "izquierdo")]
+        # Con la mano cuesta hacer dos clics tan seguidos como pide Windows: si van más
+        # despacio, se mandan los dos juntos.
+        rapido = t - self._t_clic < self.DOBLE_CLIC_WINDOWS
+        self._t_clic = -10.0  # el siguiente será un clic nuevo
+        return [("clic" if rapido else "doble", "izquierdo")]
+
+    @staticmethod
+    def _sin_duda(mano, dedo):
+        """Si ningún otro dedo está casi igual de cerca del pulgar."""
+        return all(parecido(mano, d) > parecido(mano, dedo) + 0.08 for d in BOTONES if d != dedo)
+
+    def _corregir_dedo(self, mano, t):
+        """Al empezar la pinza unos dedos tapan a otros. Si luego se ve claro que era otro, se cambia."""
+        if self.armado or self.hecho:
+            return
+        otro = min((d for d in BOTONES if pinza_posible(mano, d)), key=lambda d: parecido(mano, d), default=self.pinza)
+        claro = parecido(mano, otro) < parecido(mano, self.pinza) - 0.08
+        self._otro = self._otro + 1 if claro and mano["pinzas"][otro] < self.pinza_sale else 0
+        # Si el primero ya se ha separado no hay duda: hay que cambiar antes de que cuente como clic
+        soltado = mano["pinzas"][self.pinza] >= self.pinza_sale
+        if self._otro >= (1 if soltado and t - self._t_pinza < self.ESPERA_OTROS else 3):
+            self.pinza, self._otro, self.doble = otro, 0, False
+            self._t_pinza = max(self._t_pinza, t - self.ESPERA_OTROS / 2)
+
+    def _a_punto_de_pinchar(self, mano, t):
+        """El pulgar se está acercando deprisa a un dedo: se para el cursor, para no fallar el clic.
+
+        Que esté cerca no basta: al apuntar, el pulgar suele descansar junto al índice.
+        """
+        for d in BOTONES:
+            ahora = mano["pinzas"][d]
+            if ahora < PINZA_AVISA and pinza_posible(mano, d):
+                if any(t - cuando < 0.2 and antes[d] - ahora > self.CERRANDO for cuando, antes in self._distancias if antes[d] < 2):
+                    self._t_casi = t
+        return self._t_casi is not None and t - self._t_casi < self.CASI_DURA
+
+    def _actualizar_cursor(self, mano, t, dt):
+        casi = self._a_punto_de_pinchar(mano, t)
+        if self.postura != "apuntar" and not self.pinza and not casi:
+            self.congelado, self._punto = True, None
+            self.filtro.reiniciar()
+            return []
+
+        antes, self._punto = self._punto, self.filtro(mano["nudillo"], t)
+        # Más lejos de la cámara la mano se ve moverse menos: se compensa con su tamaño
+        self._palma = self._palma or mano["palma"]
+        self._palma += (mano["palma"] - self._palma) * min(dt, 1)
+
+        if self.armado and not self.arrastrando:
+            self.arrastrando = _dist(mano["nudillo"], self._ancla) > self.MOVER_LA_MANO
+
+        tras_clic = (
+            self._ancla is not None
+            and t - self._t_soltar < self.QUIETO_TRAS_SOLTAR
+            and _dist(mano["nudillo"], self._ancla) < self.MOVER_LA_MANO
+        )
+        if not self.pinza and not tras_clic:
+            self._ancla = None
+        self.congelado = bool((casi or self.pinza or tras_clic) and not self.arrastrando)
+        if self.congelado or antes is None or dt <= 0:
+            return []
+        lejos = min(max(PALMA_NORMAL / self._palma, 0.6), 1.8)
+        paso = self._punto - antes
+        velocidad = float(np.linalg.norm(paso)) * lejos / dt
+        movido = []
+        for v, lados in zip(paso, (("izquierda", "derecha"), ("arriba", "abajo"))):
+            lado = lados[int(v > 0)]
+            px = recorrido(velocidad, self.pantalla[lado], mano["queda"][lado], lejos)
+            movido.append(float(v) * px * self.sensibilidad)
+        return [("mover", *movido)]
+
+    SCROLL_MAXIMO = 25.0  # líneas de rueda por segundo
+    # Todo en palmas: de los dedos hacia arriba a los dedos hacia abajo hay casi 2
+    ZONA_MUERTA = 0.12
+    PALANCA = 0.60  # lo más que se alejan los dedos del origen: más allá, el origen los sigue
+    RETROCESO = 0.14  # volver esto hacia atrás ya es querer parar
+    ASIENTO = 0.15  # segundos en los que el origen sigue a los dedos
+    QUIETOS = 0.10  # moverse menos que esto es estar quietos
+    VUELTA_MAXIMA = 0.8  # lo más que se espera a que los dedos terminen de volver
+
+    def _actualizar_scroll(self, mano, t, dt):
+        if self.postura != "dos" or self.pinza:
+            # Si solo ha sido un parpadeo, al volver sigue con el mismo origen
+            if self.origen_scroll is not None and t - self._t_scroll > self.PARPADEO:
+                self.origen_scroll = None
+                self.filtro_dedos.reiniciar()
+            self.velocidad_scroll = 0.0
+            return []
+        self._t_scroll = t
+        if self._candidata != "dos":  # los dedos se están doblando para hacer otra cosa
+            self.velocidad_scroll = 0.0
+            return []
+        y = float(self.filtro_dedos(mano["altura"], t))
+        if self.origen_scroll is None:
+            self._t_asiento, self._t_vuelta = t, None
+        if abs(y - self._quietos[0]) > self.QUIETOS:
+            self._quietos = (y, t)
+        # Al terminar una pasada los dedos vuelven a su sitio: esa vuelta no es scroll al revés.
+        # Cuando se paran, lo siguiente ya cuenta desde ahí.
+        if self._t_vuelta is not None:
+            if t - self._quietos[1] < self.ASIENTO and t - self._t_vuelta < self.VUELTA_MAXIMA:
+                self.origen_scroll = self._tope = y
+                return []
+            self._t_vuelta = None
+        # Mientras colocas los dedos aún se mueven: eso no es subir ni bajar
+        if t - self._t_asiento < self.ASIENTO:
+            self.origen_scroll = self._tope = y
+            self.velocidad_scroll = 0.0
+            return []
+        # Como una palanca: cuanto más se alejan los dedos de donde empezaron, más rápido. Cerca
+        # del origen va muy despacio, para poder leer.
+        d = y - self.origen_scroll  # positivo: hacia arriba
+        if abs(d) > self.PALANCA:
+            self.origen_scroll = y - math.copysign(self.PALANCA, d)
+        if abs(d) <= self.ZONA_MUERTA:
+            self._tope = y
+        self._tope = max(self._tope, y) if d > 0 else min(self._tope, y)
+        if abs(y - self._tope) > self.RETROCESO:
+            self.origen_scroll, self._t_vuelta, self._quietos = y, t, (y, t)
+            self.velocidad_scroll = 0.0
+            return []
+        d = y - self.origen_scroll
+        fuerza = max(abs(d) - self.ZONA_MUERTA, 0) ** 1.5 * 70 * self.sensibilidad_scroll
+        self.velocidad_scroll = math.copysign(min(fuerza, self.SCROLL_MAXIMO), d) if fuerza else 0.0
+        return [("girar", self.velocidad_scroll * dt)] if self.velocidad_scroll else []
+
+
+class Turno:
+    """Qué mano manda cuando la cámara ve más de una.
+
+    Manda la que ya mandaba. Si se pierde un momento se la espera, y al volver se la reconoce
+    por dónde estaba y por si es la izquierda o la derecha. Solo pierde el sitio si está sin
+    hacer nada y otra apunta un rato, o si no vuelve.
+    """
+
+    PIDE = 0.4  # segundos apuntando para quitarle el sitio a una mano parada
+
+    def __init__(self):
+        self.numero = 0  # cambia cada vez que manda otra mano
+        self.relevo = False  # en este fotograma, una mano le ha quitado el sitio a otra
+        self._sitio = None
+        self._lado, self._palma, self._t, self._desde = None, 0.0, 0.0, None
+
+    def _lejos(self, mano):
+        """Distancia a donde estaba la que manda. El doble si parece la contraria."""
+        distancia = _dist(mano["medida"]["nudillo"], self._sitio)
+        return distancia * (1 if mano["lado"] == self._lado else 2)
+
+    @staticmethod
+    def _pide(mano, pausado):
+        m = mano["medida"]
+        if pausado:
+            return m["postura"] == "puno" and abs(m["giro"]) < 60
+        return m["postura"] in ("apuntar", "dos")
+
+    def elegir(self, manos, t, control):
+        """La mano que manda, o None si no hay o si se la está esperando."""
+        self.relevo = False
+        if self._sitio is not None:
+            sin_verla = t - self._t
+            mia = min(manos, key=self._lejos, default=None)
+            tope = 1.2 * max(self._palma, 0.1) + 1.5 * min(sin_verla, 0.4)
+            if mia is not None and self._lejos(mia) <= tope:
+                rival = next((m for m in manos if m is not mia and self._pide(m, control.pausado)), None)
+                if rival is None or control.ocupada:
+                    self._desde = None
+                elif self._desde is None:
+                    self._desde = t
+                elif t - self._desde >= self.PIDE:
+                    self.relevo = True
+                    return self._dar(rival, t)
+                return self._apuntar(mia, t)
+            if sin_verla <= control.espera_perdida:
+                return None
+            self._sitio = None
+        if not manos:
+            return None
+        return self._dar(max(manos, key=lambda m: (self._pide(m, control.pausado), m["lado"] == "derecha")), t)
+
+    def _dar(self, mano, t):
+        self.numero += 1
+        self._desde, self._lado = None, mano["lado"]
+        return self._apuntar(mano, t)
+
+    def _apuntar(self, mano, t):
+        self._sitio, self._palma, self._t = mano["medida"]["nudillo"], mano["medida"]["palma"], t
+        return mano

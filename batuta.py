@@ -1,0 +1,269 @@
+"""Arranca Batuta: el motor de manos y la página que lo enseña.
+
+    python batuta.py            abre la ventana flotante (o el visor, si no está instalada)
+    python batuta.py --no-abrir no abre el visor en ningún caso
+    python batuta.py --sin-isla no abre la ventana flotante
+"""
+
+import argparse
+import asyncio
+import ctypes
+import errno
+import json
+import math
+import os
+import subprocess
+import sys
+import threading
+import webbrowser
+from pathlib import Path
+
+from aiohttp import WSMsgType, web
+
+from motor import Motor
+from musica import Musica
+
+PUERTO = 8777
+WEB = Path(__file__).parent / "web"
+ISLA = Path(__file__).parent / "isla"
+# Instalada como aplicación, lo tuyo se guarda aparte para que no se pierda al actualizarla
+DATOS = Path(os.environ.get("BATUTA_DATOS") or Path(__file__).parent)
+FALLOS = DATOS / "fallos"
+AJUSTES = DATOS / "ajustes.json"
+# La cámara viaja por aquí: solo se acepta a esta página, en este ordenador.
+# Sin esta comprobación, cualquier web abierta en el navegador podría conectarse.
+ANFITRIONES = {f"localhost:{PUERTO}", f"127.0.0.1:{PUERTO}"}
+ESPERA_SIN_NADIE = 4  # segundos sin página abierta antes de apagar la cámara
+
+
+class Difusor:
+    """Guarda el último fotograma y avisa a las páginas. Si una va lenta, se salta fotogramas."""
+
+    def __init__(self):
+        self.bucle = None
+        self.poner({"camara": "apagada", "raton": False})
+        self.avisos = set()
+        self.version_musica = 0
+
+    @staticmethod
+    def _empaquetar(estado, jpg):
+        texto = json.dumps(estado, separators=(",", ":")).encode()
+        return len(texto).to_bytes(4, "little") + texto + jpg
+
+    def poner(self, estado, jpg=b"", mini=b""):
+        """Guarda el estado tres veces: con la imagen, con ella en pequeño y sin ella."""
+        self.completo, self.con_mini, self.ligero = (self._empaquetar(estado, i) for i in (jpg, mini, b""))
+
+    def publicar(self, estado, jpg, mini):  # lo llama el hilo del motor
+        if self.bucle and not self.bucle.is_closed():
+            self.bucle.call_soon_threadsafe(self._repartir, estado, jpg, mini)
+
+    def avisar(self):  # ha cambiado la música: lo llama su hilo
+        if self.bucle and not self.bucle.is_closed():
+            self.bucle.call_soon_threadsafe(self._cambia_la_musica)
+
+    def _cambia_la_musica(self):
+        self.version_musica += 1
+        for aviso in self.avisos:
+            aviso.set()
+
+    def _repartir(self, estado, jpg, mini):
+        self.poner(estado, jpg, mini)
+        for aviso in self.avisos:
+            aviso.set()
+
+
+@web.middleware
+async def solo_local(peticion, handler):
+    if peticion.host not in ANFITRIONES:
+        raise web.HTTPForbidden()
+    respuesta = await handler(peticion)
+    if not respuesta.prepared:  # el canal ya ha enviado sus cabeceras
+        respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
+
+
+async def portada(_):
+    return web.FileResponse(WEB / "index.html")
+
+
+async def canal(peticion):
+    origen = peticion.headers.get("Origin", "")
+    if origen.removeprefix("http://") not in ANFITRIONES:
+        raise web.HTTPForbidden()
+    difusor, motor, musica = (peticion.app[k] for k in ("difusor", "motor", "musica"))
+    es_isla = "isla" in peticion.query
+    ws = web.WebSocketResponse(heartbeat=10)
+    await ws.prepare(peticion)
+    aviso = asyncio.Event()
+    aviso.set()
+    difusor.avisos.add(aviso)
+    motor.con_isla = motor.con_isla or es_isla
+    motor.visores += not es_isla
+    if es_isla:
+        await asyncio.to_thread(musica.empezar)
+
+    async def enviar():
+        oida = None
+        while not ws.closed:
+            await aviso.wait()
+            aviso.clear()
+            if es_isla and oida != difusor.version_musica:
+                oida = difusor.version_musica
+                await ws.send_str(json.dumps({"musica": musica.ahora()}))
+            de_isla = difusor.con_mini if motor.con_mini else difusor.ligero
+            await ws.send_bytes(de_isla if es_isla else difusor.completo)
+
+    tarea = asyncio.create_task(enviar())
+    try:
+        async for msg in ws:
+            if msg.type != WSMsgType.TEXT:
+                continue
+            try:
+                orden = json.loads(msg.data)
+            except ValueError:
+                continue
+            if not isinstance(orden, dict):
+                continue
+            if isinstance(orden.get("camara"), bool):
+                motor.encender(orden["camara"])
+            if isinstance(orden.get("raton"), bool):
+                motor.usar_raton(orden["raton"])
+            if isinstance(orden.get("ajustes"), dict):
+                cambiar_ajustes(motor, orden["ajustes"])
+            if es_isla and isinstance(orden.get("imagen"), bool):
+                motor.con_mini = orden["imagen"]
+            if es_isla and isinstance(orden.get("musica"), str):
+                musica.ordenar(orden["musica"], orden.get("valor"))
+            if orden.get("fallo") is True:
+                await asyncio.to_thread(motor.guardar_reciente, FALLOS)
+            if orden.get("cerrar") is True:
+                asyncio.get_running_loop().call_soon(salir)
+    finally:
+        tarea.cancel()
+        difusor.avisos.discard(aviso)
+        if es_isla:
+            motor.con_isla = motor.con_mini = False
+        else:
+            motor.visores -= 1
+        if not difusor.avisos:
+            asyncio.get_running_loop().call_later(ESPERA_SIN_NADIE, apagar_si_nadie, difusor, motor)
+    return ws
+
+
+def cambiar_ajustes(motor, nuevos):
+    valores = {
+        k: nuevos[k]
+        for k in ("sensibilidad", "suavidad", "rapida", "arrastre", "avisos", "scroll", "firmeza")
+        if isinstance(nuevos.get(k), (int, float)) and math.isfinite(nuevos[k])
+    }
+    AJUSTES.write_text(json.dumps(motor.ajustar(**valores)), encoding="utf-8")
+
+
+def leer_ajustes(motor):
+    try:
+        cambiar_ajustes(motor, json.loads(AJUSTES.read_text(encoding="utf-8")))
+    except (OSError, ValueError, AttributeError):
+        pass  # no hay ajustes guardados o están rotos: valen los de fábrica
+
+
+def salir():
+    raise web.GracefulExit
+
+
+def salir_con_la_aplicacion(bucle):
+    """La aplicación instalada mantiene abierta nuestra entrada: si se cierra, es que ella ya no está."""
+    sys.stdin.buffer.read()
+    bucle.call_soon_threadsafe(salir)
+
+
+def abrir_isla():
+    """La ventana flotante. Si algo mata Batuta de golpe, se cierra sola a los pocos segundos."""
+    electron = ISLA / "node_modules" / "electron" / "dist" / "electron.exe"
+    if not electron.exists():
+        return None
+    entorno = {k: v for k, v in os.environ.items() if k != "ELECTRON_RUN_AS_NODE"}
+    nada = subprocess.DEVNULL
+    return subprocess.Popen([str(electron), str(ISLA)], env=entorno, stdin=nada, stdout=nada, stderr=nada)
+
+
+def apagar_si_nadie(difusor, motor):
+    if not difusor.avisos:
+        motor.usar_raton(False)
+        motor.encender(False)
+
+
+def terminar():
+    """Con la cámara ya cerrada, acaba el proceso directamente.
+
+    Las librerías de vídeo de Windows dejan Python colgado al salir, también con os._exit.
+    """
+    nucleo = ctypes.windll.kernel32
+    nucleo.GetCurrentProcess.restype = ctypes.c_void_p
+    nucleo.TerminateProcess(ctypes.c_void_p(nucleo.GetCurrentProcess()), 0)
+
+
+def cerrar_bien(motor):
+    """Si cierras la ventana con la X, apaga la cámara y la deja como estaba antes de morir."""
+
+    @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
+    def al_cerrar(suceso):
+        if suceso == 0:  # Ctrl+C ya lo atiende Python
+            return 0
+        motor.cerrar()
+        terminar()
+
+    ctypes.windll.kernel32.SetConsoleCtrlHandler(al_cerrar, 1)
+    return al_cerrar  # hay que guardarlo: si Python lo borra, Windows llamaría a la nada
+
+
+def main():
+    argumentos = argparse.ArgumentParser(description="Maneja el ordenador con las manos.")
+    argumentos.add_argument("--camara", type=int, default=0, help="número de cámara (0, 1…)")
+    argumentos.add_argument("--fotos", help="carpeta con fotos .jpg en vez de cámara, para pruebas")
+    argumentos.add_argument("--no-abrir", action="store_true", help="no abrir el navegador")
+    argumentos.add_argument("--sin-isla", action="store_true", help="no abrir la ventana flotante")
+    argumentos.add_argument("--desde-app", action="store_true", help="lo usa la aplicación instalada")
+    op = argumentos.parse_args()
+
+    # Con el escalado de Windows al 125 % o 150 %, sin esto el cursor no llegaría a los bordes
+    ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+
+    difusor = Difusor()
+    motor = Motor(difusor.publicar, camara=op.camara, fotos=op.fotos)
+    leer_ajustes(motor)
+    difusor.poner({"camara": "apagada", "raton": False, "ajustes": motor.ajustes})
+    app = web.Application(middlewares=[solo_local])
+    app["difusor"], app["motor"], app["musica"] = difusor, motor, Musica(difusor.avisar)
+    app.add_routes([web.get("/", portada), web.get("/canal", canal), web.static("/web", WEB)])
+
+    async def al_empezar(_):
+        difusor.bucle = asyncio.get_running_loop()
+        motor.start()
+        print(f"Batuta está en http://localhost:{PUERTO}  (Ctrl+C para cerrar)", flush=True)
+        app["isla"] = None if op.sin_isla or op.desde_app else abrir_isla()
+        if op.desde_app:
+            threading.Thread(target=salir_con_la_aplicacion, args=(difusor.bucle,), daemon=True).start()
+        elif not op.no_abrir and app["isla"] is None:  # desde la isla se abre con un botón
+            webbrowser.open(f"http://localhost:{PUERTO}")
+
+    async def al_acabar(_):
+        if app["isla"]:
+            app["isla"].terminate()
+        await asyncio.to_thread(app["musica"].cerrar)
+        await asyncio.to_thread(motor.cerrar)
+
+    _aviso_de_cierre = cerrar_bien(motor)
+    app.on_startup.append(al_empezar)
+    app.on_cleanup.append(al_acabar)
+    try:
+        web.run_app(app, host="127.0.0.1", port=PUERTO, print=None, shutdown_timeout=1)
+    except OSError as error:
+        if error.errno != errno.EADDRINUSE and getattr(error, "winerror", 0) != 10048:
+            raise
+        sys.exit("Ya hay otro Batuta abierto. Ciérralo desde su isla y vuelve a probar.")
+    terminar()
+
+
+if __name__ == "__main__":
+    main()

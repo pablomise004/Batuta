@@ -1,0 +1,740 @@
+"""Pruebas de la parte de gestos, sin cámara ni ratón:  python pruebas.py"""
+
+import base64
+import io
+import types
+import unittest
+
+import cv2
+import numpy as np
+
+from aviso import explicar
+from cara import Cara
+from gestos import ESTIRADO, Control, Turno, _postura, analizar
+from musica import Musica, sin_marco
+from puntero import Suavizador
+from raton import Raton
+
+# Mano de frente, dedos hacia arriba, en una imagen cuadrada.
+NUDILLOS = {"indice": (0.44, 0.50), "corazon": (0.50, 0.48), "anular": (0.56, 0.50), "menique": (0.61, 0.54)}
+INICIO = {"indice": 5, "corazon": 9, "anular": 13, "menique": 17}
+
+
+def mano(estirados=(), pinza=None, pulgar=False, dx=0.0, dy=0.0):
+    p = np.zeros((21, 3))
+    p[0] = (0.50, 0.75, 0)
+    for dedo, (x, y) in NUDILLOS.items():
+        i = INICIO[dedo]
+        p[i] = (x, y, 0)
+        if dedo in estirados:
+            altos = (0.08, 0.14, 0.19)
+        else:  # doblado sobre la palma
+            altos = (0.06, 0.02, -0.03)
+        for k, a in enumerate(altos, 1):
+            p[i + k] = (x, y - a, 0)
+    p[1:5] = [(0.44, 0.70, 0), (0.40, 0.65, 0), (0.38, 0.62, 0), (0.45, 0.60, 0)]
+    if pulgar:
+        p[1:5] = [(0.43, 0.69, 0), (0.37, 0.64, 0), (0.31, 0.60, 0), (0.25, 0.56, 0)]
+    if pinza:
+        i = INICIO[pinza]
+        x, y = NUDILLOS[pinza]
+        p[i + 1 : i + 4] = [(x - 0.03, y - 0.07, 0), (x - 0.07, y - 0.08, 0), (x - 0.10, y - 0.05, 0)]
+        p[4] = p[i + 3] + (0.01, 0.02, 0)
+    return analizar([tuple(q) for q in p + (dx, dy, 0)], 1000, 1000)
+
+
+def dedos(angulo, dx=0.0, dy=0.0):
+    """Índice y corazón rectos, inclinados: 0 hacia arriba, 90 hacia la cámara, 120 caídos."""
+    p = np.array(mano(("indice", "corazon"))["puntos"])
+    a = np.radians(angulo)
+    for d in ("indice", "corazon"):
+        i, (x, y) = INICIO[d], NUDILLOS[d]
+        for k, largo in enumerate((0.11, 0.18, 0.23), 1):
+            p[i + k] = (x, y - largo * np.cos(a), -largo * np.sin(a))
+    return analizar([tuple(q) for q in p + (dx, dy, 0)], 1000, 1000)
+
+
+def de_frente(dedo):
+    """Pinza con los demás dedos abiertos, vista de frente: el dedo parece casi estirado."""
+    m = mano(tuple(d for d in NUDILLOS if d != dedo), pinza=dedo)
+    alcance = {**m["alcance"], dedo: 1.12}
+    estirado = {d: a > ESTIRADO for d, a in alcance.items()}
+    return {**m, "alcance": alcance, "postura": _postura(alcance, estirado, m["pinzas"])}
+
+
+def pasar(control, medida, t, segundos):
+    ordenes = []
+    for _ in range(round(segundos * 30)):
+        ordenes += control.paso(medida, t, "derecha")
+        t += 1 / 30
+    return ordenes, t
+
+
+def sin_mover(ordenes):
+    """Solo los botones y la rueda: lo que de verdad hace algo en Windows."""
+    return [o for o in ordenes if o[0] not in ("mover", "rebobinar", "volver")]
+
+
+class Posturas(unittest.TestCase):
+    def test_posturas(self):
+        todos = tuple(NUDILLOS)
+        self.assertEqual(mano(todos, pulgar=True)["postura"], "palma")
+        self.assertEqual(mano(("indice", "corazon"))["postura"], "dos")
+        self.assertEqual(mano(("indice",))["postura"], "apuntar")
+        self.assertEqual(mano()["postura"], "puno")
+        self.assertEqual(mano(pulgar=True)["postura"], "pulgar")
+
+
+class Ordenes(unittest.TestCase):
+    def test_clic_izquierdo_uno_solo_y_al_separar(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        a, t = pasar(c, mano(pinza="indice"), t, 0.2)
+        b, t = pasar(c, mano(("indice",)), t, 0.5)
+        self.assertEqual((sin_mover(a), sin_mover(b)), ([], [("clic", "izquierdo")]))
+
+    def test_el_cursor_no_se_mueve_al_pinchar(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        a, t = pasar(c, mano(pinza="indice"), t, 0.2)
+        self.assertFalse([o for o in a if o[0] == "mover"])
+
+    def test_derecho_y_rueda(self):
+        for dedo, boton in (("corazon", "derecho"), ("anular", "rueda")):
+            c = Control()
+            _, t = pasar(c, mano(("indice",)), 0, 0.5)
+            a, t = pasar(c, mano(("indice",), pinza=dedo), t, 0.17)
+            self.assertEqual(sin_mover(a), [])  # de pasada no cuenta
+            b, _ = pasar(c, mano(("indice",), pinza=dedo), t, 0.5)
+            self.assertEqual(sin_mover(b), [("clic", boton)])
+
+    def test_del_indice_al_scroll_rozando_el_pulgar_no_hace_clic(self):
+        dos = ("indice", "corazon")
+        for dedo in ("indice", "corazon", "anular"):
+            c = Control()
+            _, t = pasar(c, mano(("indice",)), 0, 0.5)
+            a, t = pasar(c, mano(("indice",), pinza=dedo), t, 0.04)  # roce al estirar el dedo
+            b, t = pasar(c, mano(dos), t, 0.4)
+            d, t = pasar(c, dedos(90), t, 0.5)
+            self.assertEqual(c.situacion, "scroll")
+            self.assertEqual({o[0] for o in sin_mover(a + b + d)}, {"girar"}, dedo)
+
+    def test_derecho_con_la_mano_abierta_y_de_frente(self):
+        """De frente el corazón parece estirado, y los cinco dedos juntos parecían una palma."""
+        todos = tuple(NUDILLOS)
+        for previa in (mano(todos, pulgar=True), mano(("indice",))):
+            c = Control()
+            _, t = pasar(c, previa, 0, 0.6)
+            a, t = pasar(c, de_frente("corazon"), t, 0.5)
+            b, t = pasar(c, previa, t, 0.5)
+            self.assertEqual(sin_mover(a + b), [("clic", "derecho")])
+
+    def test_derecho_aunque_tape_al_indice(self):
+        """Con los dedos tapados las dos distancias salen casi iguales: gana el que está doblado."""
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        tapado = mano(("indice", "anular", "menique"), pinza="corazon")
+        tapado["pinzas"] = {"menique": 1.0, "indice": 0.13, "corazon": 0.17, "anular": 0.6}
+        a, _ = pasar(c, tapado, t, 0.5)
+        self.assertEqual(sin_mover(a), [("clic", "derecho")])
+
+    def test_si_empieza_confundiendo_el_dedo_rectifica(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        a, t = pasar(c, mano(pinza="indice"), t, 0.1)
+        b, t = pasar(c, mano(("indice",), pinza="corazon"), t, 0.5)
+        d, _ = pasar(c, mano(("indice",)), t, 0.3)
+        self.assertEqual(sin_mover(a + b + d), [("clic", "derecho")])
+
+    def test_un_salto_de_un_fotograma_no_suelta_lo_que_arrastras(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        _, t = pasar(c, mano(pinza="indice"), t, 1.2)
+        salto = {**mano(pinza="indice"), "pinzas": {"menique": 1.0, "indice": 0.5, "corazon": 0.6, "anular": 0.7}}
+        a, t = pasar(c, salto, t, 1 / 30)
+        b, _ = pasar(c, mano(pinza="indice"), t, 0.3)
+        self.assertEqual((sin_mover(a + b), c.armado), ([], True))
+
+    def mover_dedos(self, c, desde, hasta, t, segundos):
+        ordenes, n = [], round(segundos * 30)
+        for i in range(1, n + 1):
+            o, t = pasar(c, dedos(desde + (hasta - desde) * i / n), t, 1 / 30)
+            ordenes += o
+        return [o[1] for o in ordenes if o[0] == "girar"], t
+
+    def test_pasadas_con_los_dedos(self):
+        """Bajarlos y volver, varias veces: solo baja. La vuelta no deshace lo bajado."""
+        for segundos in (0.15, 0.3, 0.5):
+            c = Control()
+            _, t = pasar(c, dedos(60), 0, 0.5)
+            for _ in range(4):
+                baja, t = self.mover_dedos(c, 60, 115, t, segundos)
+                quietos, t = self.mover_dedos(c, 115, 115, t, 0.1)
+                vuelve, t = self.mover_dedos(c, 115, 60, t, segundos)
+                espera, t = self.mover_dedos(c, 60, 60, t, 0.3)
+                todo = baja + quietos + vuelve + espera
+                self.assertTrue(todo and max(todo) < 0, (segundos, todo))
+
+    def test_scroll_en_los_dos_sentidos_y_parar(self):
+        c = Control()
+        _, t = pasar(c, dedos(60), 0, 0.5)
+        sube, t = self.mover_dedos(c, 60, 15, t, 0.3)
+        sigue, t = self.mover_dedos(c, 15, 15, t, 0.5)  # si los dejas arriba, sigue
+        self.assertTrue(min(sube + sigue) > 0 and len(sigue) == 15)
+        self.mover_dedos(c, 15, 60, t, 0.3)
+        parado, t = self.mover_dedos(c, 60, 60, t + 0.3, 0.5)
+        self.assertEqual(parado, [])
+        baja, t = self.mover_dedos(c, 60, 110, t, 0.3)
+        self.assertTrue(baja and max(baja) < 0)
+
+    def test_colocar_los_dedos_no_hace_scroll(self):
+        c, ordenes, t = Control(), [], 0.0
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        for i in range(8):  # la mano aún sube mientras estira el segundo dedo
+            o, t = pasar(c, mano(("indice", "corazon"), dy=-0.01 * i), t, 1 / 30)
+            ordenes += o
+        o, t = pasar(c, mano(("indice", "corazon"), dy=-0.07), t, 0.5)
+        self.assertEqual(sin_mover(ordenes + o), [])
+
+    def test_volver_a_apuntar_no_hace_scroll(self):
+        c = Control()
+        _, t = pasar(c, dedos(50), 0, 0.5)
+        ordenes = []
+        for k in np.linspace(0, 1, 6):  # el corazón se dobla poco a poco; el índice no
+            m = mano(("indice",))
+            p = (1 - k) * np.array(dedos(50)["puntos"]) + k * np.array(m["puntos"])
+            p[5:9] = np.array(dedos(50)["puntos"])[5:9]
+            o, t = pasar(c, analizar([tuple(q) for q in p], 1000, 1000), t, 1 / 30)
+            ordenes += o
+        self.assertEqual(sin_mover(ordenes), [])
+
+    def test_mover_la_mano_entera_no_hace_scroll(self):
+        c, ordenes, t = Control(), [], 0.0
+        _, t = pasar(c, dedos(60), t, 0.5)
+        for i in range(30):
+            o, t = pasar(c, dedos(60, dy=-0.01 * i), t, 1 / 30)
+            ordenes += o
+        self.assertEqual((ordenes, c.situacion), ([], "scroll"))
+
+    def test_los_dedos_caidos_ni_pausan_ni_salen_del_scroll(self):
+        c = Control()
+        _, t = pasar(c, dedos(60), 0, 0.5)
+        a, t = pasar(c, dedos(125), t, 1.5)
+        self.assertEqual((c.pausado, c.situacion, {o[0] for o in a}), (False, "scroll", {"girar"}))
+
+    def test_en_pleno_scroll_no_hay_clics(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice", "corazon")), 0, 0.5)
+        roce = mano(("indice", "corazon"))
+        roce["pinzas"] = {"menique": 1.0, "indice": 0.15, "corazon": 0.1, "anular": 0.5}
+        a, t = pasar(c, roce, t, 0.5)
+        b, t = pasar(c, mano(pinza="corazon"), t, 0.3)  # al cerrar la mano después
+        self.assertEqual(sin_mover(a + b), [])
+
+    def test_el_pulgar_apoyado_no_hace_clic(self):
+        c = Control()
+        apoyado = mano(pinza="indice")
+        apoyado["pinzas"] = {"menique": 1.0, "indice": 0.30, "corazon": 0.6, "anular": 0.9}
+        _, t = pasar(c, apoyado, 0, 1)
+        mas = {**apoyado, "pinzas": {"menique": 1.0, "indice": 0.2, "corazon": 0.6, "anular": 0.9}}
+        a, _ = pasar(c, mas, t, 0.5)
+        self.assertEqual(sin_mover(a), [])
+
+    def test_pausa_es_un_interruptor(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        _, t = pasar(c, mano(), t, 0.4)
+        self.assertEqual((c.pausado, c.situacion), (False, "pausando"))
+        _, t = pasar(c, mano(), t, 2)  # por mucho que se mantenga, solo cambia una vez
+        self.assertEqual((c.pausado, c.situacion), (True, "pausado"))
+        a, t = pasar(c, mano(("indice",)), t, 0.5)
+        b, t = pasar(c, mano(("indice",), dx=0.2), t, 0.5)
+        d, t = pasar(c, mano(pinza="indice"), t, 0.3)
+        e, t = pasar(c, mano(("indice", "corazon"), dy=-0.1), t, 0.5)
+        _, t = pasar(c, None, t, 1)  # y sigue aunque la mano se vaya y vuelva
+        f, t = pasar(c, mano(("indice",)), t, 0.5)
+        self.assertEqual((a + b + d + e + f, c.pausado), ([], True))
+        for lejos in (None, mano(("indice",), dx=-0.4), None):  # y no se queja de no verla
+            _, t = pasar(c, lejos, t, 1)
+            self.assertEqual(c.situacion, "sigue_pausado")
+        _, t = pasar(c, mano(), t, 1)
+        self.assertEqual((c.pausado, c.situacion), (False, "reanudado"))
+        pasar(c, mano(("indice",)), t, 0.5)
+        self.assertEqual(c.situacion, None)
+
+    def test_la_firmeza_pide_juntar_mas(self):
+        for firmeza, clics in ((0.0, 1), (1.0, 0)):
+            c = Control(firmeza=firmeza)
+            _, t = pasar(c, mano(("indice",)), 0, 0.5)
+            floja = mano(pinza="indice")
+            floja["pinzas"] = {"menique": 1.0, "indice": 0.25, "corazon": 0.8, "anular": 0.9}
+            _, t = pasar(c, floja, t, 0.2)
+            a, _ = pasar(c, mano(("indice",)), t, 0.3)
+            self.assertEqual(len(sin_mover(a)), clics)
+
+    def test_el_gesto_de_clic_casi_no_mueve_el_cursor(self):
+        """La punta baja mucho y la mano entera se va un poco, como al pinchar de verdad."""
+        c, t, movido = Control(), 0, 0.0
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        abierta, cerrada = mano(("indice",)), mano(pinza="indice")
+        for i in range(1, 7):
+            k = i / 6
+            puntos = (1 - k) * np.array(abierta["puntos"]) + k * np.array(cerrada["puntos"])
+            puntos += (0, 0.015 * k, 0)
+            for o in c.paso(analizar([tuple(p) for p in puntos], 1000, 1000), t, "derecha"):
+                movido += abs(o[2]) if o[0] == "mover" else 0
+            t += 1 / 30
+        self.assertLess(movido, 15)  # y lo poco que se mueva, se rebobina
+
+    def test_un_fotograma_suelto_no_hace_clic(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        a = c.paso(mano(pinza="indice"), t, "derecha")
+        b, _ = pasar(c, mano(("indice",)), t + 1 / 30, 0.3)
+        self.assertEqual(sin_mover(a + b), [])
+
+    def test_puno_y_palma_no_hacen_nada(self):
+        for medida in (mano(), mano(tuple(NUDILLOS), pulgar=True)):
+            c = Control()
+            a, _ = pasar(c, medida, 0, 1)
+            self.assertEqual(a, [])
+
+    def barrido(self, segundos, ancho=None, tramo=0.3, **ajustes):
+        """Píxeles que recorre el cursor con la misma distancia de mano, más o menos rápido."""
+        c, t, total, n = Control(**ajustes), 0, 0, round(segundos * 30)
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        for i in range(n + 15):
+            for o in c.paso(mano(("indice",), dx=tramo * min(i / n, 1)), t, "derecha"):
+                total += o[1] if o[0] == "mover" else 0
+            if ancho:
+                c.pantalla = {**c.pantalla, "izquierda": ancho / 2 + total, "derecha": max(ancho / 2 - total, 0)}
+            t += 1 / 30
+        return total
+
+    def test_rapido_cruza_dos_pantallas_y_lento_apunta_fino(self):
+        self.assertGreater(self.barrido(0.2, ancho=3840), 1900)
+        rapido, lento = self.barrido(0.1, 3840, 0.1), self.barrido(1, 3840, 0.1)
+        self.assertGreater(rapido, 1.8 * lento)
+
+    def test_la_sensibilidad_multiplica(self):
+        self.assertAlmostEqual(self.barrido(1, sensibilidad=2), 2 * self.barrido(1), delta=1)
+
+    def test_arrastrar_solo_tras_la_espera(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        a, t = pasar(c, mano(pinza="indice"), t, 0.3)
+        b, t = pasar(c, mano(pinza="indice", dx=0.1), t, 0.3)  # se mueve antes de tiempo
+        self.assertEqual(sin_mover(a + b), [])  # ni siquiera está pulsado: no puede seleccionar
+        d, t = pasar(c, mano(pinza="indice", dx=0.1), t, 0.4)
+        self.assertEqual((d, c.situacion), ([("pulsar", "izquierdo")], "armado"))
+        e, t = pasar(c, mano(pinza="indice", dx=0.2), t, 0.4)
+        self.assertEqual(c.situacion, "arrastrando")
+        self.assertGreater(sum(o[1] for o in e if o[0] == "mover"), 100)
+        f, t = pasar(c, mano(("indice",), dx=0.2), t, 0.1)
+        self.assertEqual(sin_mover(f), [("soltar", "izquierdo")])
+
+    def dos_pinzas(self, separacion):
+        c, ordenes = Control(), []
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        for _ in range(2):
+            a, t = pasar(c, mano(pinza="indice"), t, 0.15)
+            b, t = pasar(c, mano(("indice",)), t, separacion - 0.15)
+            ordenes += a + b
+        return sin_mover(ordenes)
+
+    def test_doble_clic(self):
+        clic = ("clic", "izquierdo")
+        self.assertEqual(self.dos_pinzas(0.35), [clic, clic])
+        # Despacio: los dos juntos, para que Windows lo dé por bueno
+        self.assertEqual(self.dos_pinzas(0.75), [clic, ("doble", "izquierdo")])
+        self.assertEqual(self.dos_pinzas(1.2), [clic, clic])
+
+    def test_el_pulgar_cerca_no_para_el_cursor_para_siempre(self):
+        c = Control()
+        cerca = mano(("indice",))
+        cerca["pinzas"] = {"menique": 1.0, "indice": 0.9, "corazon": 0.4, "anular": 0.9}
+        cerca["alcance"] = {**cerca["alcance"], "corazon": 1.0}
+        lejos = {**cerca, "pinzas": {"menique": 1.0, "indice": 0.9, "corazon": 0.9, "anular": 0.9}}
+        _, t = pasar(c, lejos, 0, 0.5)
+        _, t = pasar(c, cerca, t, 0.1)
+        self.assertTrue(c.congelado)  # acaba de acercarse: quizá va a hacer clic
+        _, t = pasar(c, cerca, t, 0.4)
+        self.assertFalse(c.congelado)
+
+    def test_un_indice_algo_torcido_sigue_apuntando(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        torcido = mano(("indice",))
+        torcido["postura"], torcido["alcance"] = "libre", {**torcido["alcance"], "indice": 1.0}
+        pasar(c, torcido, t, 0.5)
+        self.assertEqual(c.situacion, None)
+
+    def test_dice_por_que_esta_parado(self):
+        for medida, dice in ((mano(), "pausando"), (mano(tuple(NUDILLOS)), "palma"), (None, "sin_mano")):
+            c = Control()
+            pasar(c, medida, 0, 0.5)
+            self.assertEqual(c.situacion, dice)
+            self.assertTrue(explicar(dice))
+
+    def test_el_aviso_del_borde_crece_al_acercarse(self):
+        fuerzas = [mano(("indice",), dx=dx)["bordes"]["izquierda"] for dx in (0, -0.28, -0.33, -0.38)]
+        self.assertEqual(fuerzas[0], 0)
+        self.assertEqual(fuerzas, sorted(set(fuerzas)))
+
+    def test_avisa_del_borde_y_de_por_donde_se_ha_salido(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",), dx=-0.41), 0, 0.5)
+        self.assertEqual((c.situacion, c.borde), ("borde", "izquierda"))
+        pasar(c, None, t, 0.5)
+        self.assertEqual(c.situacion, "fuera")
+        self.assertIn("izquierda", explicar(c.situacion, c.borde))
+
+    def test_si_la_mano_desaparece_se_suelta_el_boton(self):
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        _, t = pasar(c, mano(pinza="indice"), t, 1.2)
+        a, _ = pasar(c, None, t, 1.2)
+        self.assertEqual(a, [("soltar", "izquierdo")])
+
+
+class FalsaPantalla:
+    pantallas = [(-1920, 0, 0, 1080), (0, 0, 1920, 1080)]
+
+
+class Cursor(unittest.TestCase):
+    def test_no_se_sale_de_las_pantallas(self):
+        dentro = lambda x, y: Raton.dentro(FalsaPantalla, x, y)
+        self.assertEqual(dentro(-500, 300), (-500, 300))
+        self.assertEqual(dentro(-9999, 300), (-1920, 300))
+        self.assertEqual(dentro(5000, 5000), (1919, 1079))
+
+    def test_rellena_los_huecos_y_llega_sin_pasarse(self):
+        s, t, sitios = Suavizador(), 0.0, []
+        for i in range(60):  # 30 fotogramas por segundo, cursor a 240
+            s.apuntar(min(i, 20) * 50, 0, t)
+            for _ in range(8):
+                sitios.append(s.paso(t)[0])
+                t += 1 / 240
+        saltos = np.diff(sitios)
+        self.assertLess(saltos.max(), 15)  # sin suavizar daría saltos de 50
+        self.assertLess(max(sitios), 1000 + 60)
+        self.assertAlmostEqual(sitios[-1], 1000, delta=1)
+
+
+class CuelloYCara(unittest.TestCase):
+    def setUp(self):
+        self.cara = Cara()
+        self.cara._buscar = lambda imagen: None  # aquí la cara se pone a mano
+        self.t = 0.0
+
+    def ver(self, *manchas, mano=None, con_cara=True):
+        """Pasa un fotograma con manchas claras (x, y) y dice si cuenta la mano que hay en `mano`."""
+        self.t += 1 / 30
+        imagen = np.full((720, 1280, 3), 60, np.uint8)
+        for x, y in manchas:
+            imagen[max(y - 90, 0) : y + 90, max(x - 60, 0) : x + 60] = 160
+        self.cara.mirar(imagen, self.t)
+        self.cara._cara = np.array([500.0, 100.0, 200.0, 200.0]) if con_cara else None
+        if mano is None:
+            self.cara.es_de_verdad([])
+            return None
+        x, y = mano
+        caja = ((x - 60) / 1280, (y - 90) / 720, (x + 60) / 1280, (y + 90) / 720)
+        return self.cara.es_de_verdad([(mano, 100.0, caja)])[0]
+
+    def test_una_sombra_en_el_cuello_no_cuenta(self):
+        self.ver((600, 380))
+        for i in range(60):
+            self.assertFalse(self.ver((600, 380), mano=(600 + i % 5, 380)))
+
+    def test_sin_ver_la_cara_una_sombra_tampoco_cuenta(self):
+        for _ in range(30):
+            self.ver((600, 380), con_cara=False)
+        for i in range(60):
+            self.assertFalse(self.ver((600, 380), mano=(600 + i % 5, 380), con_cara=False))
+
+    def test_una_mano_que_se_levanta_cuenta_enseguida(self):
+        for _ in range(30):
+            self.ver()
+        for x in range(1000, 590, -20):  # y sigue contando al pasar por delante del cuello
+            self.assertTrue(self.ver((x, 380), mano=(x, 380)))
+
+    def test_una_mano_quieta_que_parpadea_sigue_contando(self):
+        self.ver()
+        for _ in range(60):
+            self.assertTrue(self.ver((1000, 400), mano=(1000, 400)))
+        for _ in range(10):
+            self.ver((1000, 400))
+        self.assertTrue(self.ver((1000, 400), mano=(1000, 400)))
+
+    def test_una_sombra_tras_bajar_la_mano_no_cuenta(self):
+        for _ in range(30):
+            self.ver((600, 380))
+        self.assertTrue(self.ver((600, 380), (1100, 500), mano=(1100, 500)))
+        self.assertFalse(self.ver((600, 380), mano=(600, 380)))
+
+    def test_tapa_la_zona_sin_tocar_el_original(self):
+        self.cara._cara = np.array([500.0, 100.0, 200.0, 200.0])
+        imagen = np.zeros((720, 1280, 3), np.uint8)
+        tapada = self.cara.tapar(imagen)
+        self.assertEqual((tapada[380, 600, 0], tapada[380, 1000, 0], imagen.max()), (90, 0, 0))
+
+
+def ver(control, turno, t, segundos, *manos):
+    """Como el motor: elige entre las manos que se ven y le pasa la suya al control."""
+    ordenes = []
+    for _ in range(round(segundos * 30)):
+        elegida = turno.elegir([{"lado": lado, "medida": m} for lado, m in manos], t, control)
+        ordenes += control.paso(elegida and elegida["medida"], t, turno.numero)
+        t += 1 / 30
+    return ordenes, t
+
+
+def recorrido_total(ordenes):
+    return round(sum(abs(o[1]) + abs(o[2]) for o in ordenes if o[0] == "mover"))
+
+
+TODOS = tuple(NUDILLOS)
+APUNTA = ("indice",)
+
+
+class LlegarAlFinal(unittest.TestCase):
+    """El cursor llega al final de la pantalla antes de que la mano se salga de la cámara."""
+
+    def llevar(self, ancho, velocidad, cursor, dx):
+        c = Control()
+        _, t = pasar(c, mano(APUNTA, dx=dx), 0, 0.5)
+        while True:
+            dx += velocidad / 30
+            m = mano(APUNTA, dx=dx)
+            if max(p[0] for p in m["puntos"]) > 0.98:
+                return ancho - cursor
+            c.pantalla = {"izquierda": cursor, "derecha": ancho - cursor, "arriba": 540, "abajo": 540}
+            for o in c.paso(m, t, "derecha"):
+                cursor = min(max(cursor + (o[1] if o[0] == "mover" else 0), 0), ancho)
+            t += 1 / 30
+
+    def test_con_una_dos_y_tres_pantallas(self):
+        for pantallas in (1, 2, 3):
+            for velocidad in (0.12, 0.3, 1):
+                for cursor, dx in ((0.5, 0), (0.1, 0), (0.1, -0.25)):
+                    ancho = 1920 * pantallas
+                    falta = self.llevar(ancho, velocidad, cursor * ancho, dx)
+                    # Con la mano y el cursor muy desparejados puede faltar un poco
+                    self.assertLess(falta, 60 if pantallas < 3 else 300, (pantallas, velocidad, cursor, dx))
+
+    def test_en_la_orilla_solo_avisa_si_falta_pantalla(self):
+        c = Control()
+        _, t = pasar(c, mano(APUNTA, dx=-0.37), 0, 0.5)
+        self.assertEqual(c.situacion, "borde")
+        c.pantalla = {**c.pantalla, "izquierda": 0}
+        _, t = pasar(c, mano(APUNTA, dx=-0.37), t, 0.1)
+        self.assertIsNone(c.situacion)
+
+    def test_lo_que_queda_con_monitores_de_distinto_alto(self):
+        class Falsa:
+            pantallas = [(-1920, 0, 0, 1080), (0, 0, 2560, 1440)]
+        self.assertEqual(Raton.queda(Falsa, -100, 500), {"izquierda": 1820, "derecha": 2660, "arriba": 500, "abajo": 580})
+        self.assertEqual(Raton.queda(Falsa, 100, 1300)["izquierda"], 100)  # ahí abajo no hay otro monitor
+
+
+class DatosReales(unittest.TestCase):
+    """Medidas sacadas de una mano real: grande en la imagen y con la muñeca abajo."""
+
+    def test_el_final_de_abajo_llega_con_la_mano_entera_dentro(self):
+        base = np.array(mano(APUNTA)["puntos"])
+        grande = (base[:, :2] - base[9, :2]) * 1.4  # palma de 0,38: la mitad de la mano queda debajo
+        c, t, y = Control(), 0.0, 540.0
+        for dy in np.arange(0.40, 0.75, 0.006):
+            p = np.c_[grande + (0.5, dy), base[:, 2]]
+            m = analizar([tuple(q) for q in p], 1000, 1000)
+            c.pantalla = {"izquierda": 960, "derecha": 960, "arriba": y, "abajo": 1080 - y}
+            y = min(max(y + sum(o[2] for o in c.paso(m, t, 0) if o[0] == "mover"), 0), 1080)
+            t += 1 / 30
+            if p[:, 1].max() > 1.03:
+                break
+        self.assertGreater(y, 1060)
+
+    def test_el_pulgar_cerca_al_apuntar_no_para_el_cursor(self):
+        puntos = np.array(mano(APUNTA)["puntos"])
+        puntos[4] = puntos[8] + (0.0, 0.11, 0)  # a 0,42 palmas del índice, quieto
+        cerca = analizar([tuple(p) for p in puntos], 1000, 1000)
+        c = Control()
+        _, t = pasar(c, mano(APUNTA), 0, 0.5)
+        _, t = pasar(c, cerca, t, 0.3)
+        self.assertFalse(c.congelado)
+
+    def test_pulgar_y_menique_se_reconocen_y_no_hacen_clic(self):
+        c = Control()
+        _, t = pasar(c, mano(tuple(NUDILLOS), pulgar=True), 0, 0.5)
+        a, t = pasar(c, mano(tuple(NUDILLOS), pulgar=True, pinza="menique"), t, 0.4)
+        self.assertTrue(c.menique)
+        self.assertEqual(c.gesto, "pinza_menique")
+        b, t = pasar(c, mano(tuple(NUDILLOS), pulgar=True), t, 0.4)
+        self.assertFalse(c.menique)
+        self.assertEqual(sin_mover(a + b), [])
+
+    def test_la_profundidad_inventada_no_impide_el_clic(self):
+        """Con los dedos cerrados, la cámara pone el índice por delante del pulgar."""
+        puntos = np.array(mano(pinza="indice")["puntos"])
+        puntos[[7, 8], 2] -= 0.21 * 0.27  # 0,21 palmas, como en la grabación
+        puntos[4, :2] = puntos[8, :2] + (0.13 * 0.27, 0)
+        cerrada = analizar([tuple(p) for p in puntos], 1000, 1000)
+        c = Control()
+        _, t = pasar(c, mano(APUNTA), 0, 0.5)
+        a, t = pasar(c, cerrada, t, 0.3)
+        b, t = pasar(c, mano(APUNTA), t, 0.3)
+        self.assertEqual(sin_mover(a + b), [("clic", "izquierdo")])
+
+    def test_con_los_dedos_fuera_de_la_imagen_no_hay_clics(self):
+        c = Control()
+        fuera = 0.5 - min(p[0] for p in mano(APUNTA)["puntos"]) - 0.55
+        _, t = pasar(c, mano(APUNTA, dx=fuera), 0, 0.5)
+        a, t = pasar(c, mano(pinza="indice", dx=fuera - 0.1), t, 0.2)
+        b, t = pasar(c, mano(APUNTA, dx=fuera), t, 0.3)
+        self.assertEqual(sin_mover(a + b), [])
+
+
+class VariasManos(unittest.TestCase):
+    def setUp(self):
+        self.c, self.turno = Control(), Turno()
+
+    def ver(self, t, segundos, *manos):
+        return ver(self.c, self.turno, t, segundos, *manos)
+
+    def test_la_segunda_mano_no_quita_el_sitio_a_la_que_apunta(self):
+        _, t = self.ver(0, 0.5, ("izquierda", mano(APUNTA, dx=-0.25)))
+        o, t = self.ver(t, 2, ("derecha", mano(APUNTA, dx=0.25)), ("izquierda", mano(APUNTA, dx=-0.25)))
+        self.assertEqual((self.turno.numero, recorrido_total(o)), (1, 0))
+
+    def test_una_mano_parada_cede_el_sitio_a_la_que_apunta(self):
+        parada = ("izquierda", mano(TODOS, pulgar=True, dx=-0.25))
+        _, t = self.ver(0, 1, parada)
+        o, t = self.ver(t, 0.3, parada, ("derecha", mano(APUNTA, dx=0.25)))
+        self.assertEqual(self.turno.numero, 1)  # de pasada no
+        a, t = self.ver(t, 0.5, parada, ("derecha", mano(APUNTA, dx=0.25)))
+        self.assertEqual((self.turno.numero, self.c.postura, recorrido_total(o + a)), (2, "apuntar", 0))
+
+    def test_si_se_pierde_un_momento_no_coge_la_otra(self):
+        mia, otra = ("derecha", mano(APUNTA, dx=0.25)), ("izquierda", mano(APUNTA, dx=-0.25))
+        _, t = self.ver(0, 0.5, mia, otra)
+        o, t = self.ver(t, 0.5, otra)
+        a, t = self.ver(t, 0.3, otra, mia)
+        self.assertEqual((self.turno.numero, recorrido_total(o + a), self.c.postura), (1, 0, "apuntar"))
+
+    def test_si_no_vuelve_manda_la_otra_y_el_cursor_no_salta(self):
+        _, t = self.ver(0, 0.5, ("derecha", mano(APUNTA, dx=0.25)))
+        o, t = self.ver(t, 1.2, ("izquierda", mano(APUNTA, dx=-0.25)))
+        self.assertEqual((self.turno.numero, recorrido_total(o), self.c.postura), (2, 0, "apuntar"))
+
+    def test_en_pausa_vale_el_puno_de_cualquiera(self):
+        derecha = ("derecha", mano(dx=0.25))
+        _, t = self.ver(0, 1, derecha)
+        self.assertTrue(self.c.pausado)
+        parada = ("derecha", mano(TODOS, pulgar=True, dx=0.25))
+        _, t = self.ver(t, 0.5, parada)
+        _, t = self.ver(t, 1.4, parada, ("izquierda", mano(dx=-0.25)))
+        self.assertFalse(self.c.pausado)
+
+
+class PerderLaManoUnMomento(unittest.TestCase):
+    def setUp(self):
+        self.c, self.turno = Control(), Turno()
+
+    def ver(self, t, segundos, *manos):
+        return ver(self.c, self.turno, t, segundos, *[("derecha", m) for m in manos])
+
+    def test_arrastrando_no_se_cae_lo_que_llevas(self):
+        _, t = self.ver(0, 0.5, mano(APUNTA))
+        _, t = self.ver(t, 1.2, mano(pinza="indice"))
+        o, t = self.ver(t, 0.8)
+        a, t = self.ver(t, 0.3, mano(pinza="indice", dx=0.1))
+        self.assertEqual((sin_mover(o + a), recorrido_total(a), self.c.armado), ([], 0, True))
+        b, t = self.ver(t, 1.3)
+        self.assertEqual(sin_mover(b), [("soltar", "izquierdo")])
+
+    def test_un_clic_a_medias_se_termina_al_volver(self):
+        _, t = self.ver(0, 0.5, mano(APUNTA))
+        _, t = self.ver(t, 0.15, mano(pinza="indice"))
+        o, t = self.ver(t, 0.4)
+        a, t = self.ver(t, 0.3, mano(APUNTA))
+        self.assertEqual((sin_mover(o), sin_mover(a)), ([], [("clic", "izquierdo")]))
+
+    def test_el_rato_sin_verla_no_cuenta_como_mantener(self):
+        _, t = self.ver(0, 0.5, mano(APUNTA))
+        _, t = self.ver(t, 0.4, mano(pinza="indice"))
+        o, t = self.ver(t, 0.5)
+        a, t = self.ver(t, 0.2, mano(pinza="indice"))
+        self.assertEqual((sin_mover(o + a), self.c.armado), ([], False))
+        self.c, self.turno = Control(), Turno()
+        _, t = self.ver(0, 0.4, mano())
+        _, t = self.ver(t, 0.5)
+        _, t = self.ver(t, 0.2, mano())
+        self.assertFalse(self.c.pausado)
+
+    def test_el_scroll_sigue_al_volver(self):
+        dos = ("indice", "corazon")
+        _, t = self.ver(0, 0.8, mano(dos))
+        _, t = self.ver(t, 0.3, dedos(80))
+        o, t = self.ver(t, 0.3)
+        a, t = self.ver(t, 0.3, dedos(80))
+        self.assertEqual(o, [])
+        self.assertLess(sum(x[1] for x in a if x[0] == "girar"), 0)
+
+    def test_si_se_sale_por_la_orilla_no_se_espera(self):
+        _, t = self.ver(0, 0.5, mano(APUNTA, dx=-0.37))
+        self.assertEqual(self.c.situacion, "borde")
+        _, t = self.ver(t, 0.4)
+        self.assertEqual(self.c.situacion, "fuera")
+
+
+class ClicDerecho(unittest.TestCase):
+    def test_con_la_mano_abierta_es_casi_inmediato(self):
+        for dedo, boton in (("corazon", "derecho"), ("anular", "rueda")):
+            c = Control()
+            abierta = tuple(d for d in NUDILLOS if d != dedo)
+            _, t = pasar(c, mano(TODOS, pulgar=True), 0, 0.6)
+            a, t = pasar(c, mano(abierta, pinza=dedo), t, 0.17)
+            b, t = pasar(c, mano(TODOS, pulgar=True), t, 0.5)
+            self.assertEqual((sin_mover(a), sin_mover(b)), ([("clic", boton)], []))
+
+
+class PruebasMusica(unittest.TestCase):
+    def setUp(self):
+        self.avisos = []
+        self.m = Musica(lambda: self.avisos.append(1))
+        self.escrito = io.StringIO()
+        self.m._proceso = types.SimpleNamespace(stdin=self.escrito)
+
+    def test_solo_pasan_ordenes_conocidas(self):
+        for orden, valor in (("pausa", None), ("ir", 12), ("volumen", 0.5), ("borrar", None), ("pausa\nabrir", None), ("ir", "9\nabrir"), ("ir", None), ("ir", float("nan")), ("volumen", -1)):
+            self.m.ordenar(orden, valor)
+        self.assertEqual(self.escrito.getvalue(), "pausa\nir 12.000\nvolumen 0.500\n")
+
+    def test_la_cancion_avanza_sola_y_no_se_pasa_del_final(self):
+        self.m._enterarse({"hay": True, "suena": True, "dura": 100, "va": 10})
+        self.m.estado["_t"] -= 5
+        self.assertAlmostEqual(self.m.ahora()["va"], 15, delta=0.2)
+        self.m.estado["_t"] -= 500
+        self.assertEqual(self.m.ahora()["va"], 100)
+
+    def test_la_caratula_se_queda_hasta_que_deja_de_haber_musica(self):
+        _, png = cv2.imencode(".png", np.full((640, 640, 3), (40, 30, 200), np.uint8))
+        self.m._enterarse({"hay": True, "titulo": "Una"})
+        self.m._enterarse({"caratula": base64.b64encode(png.tobytes()).decode()})
+        self.m._enterarse({"hay": True, "titulo": "Otra del mismo disco"})
+        self.assertTrue(self.m.ahora()["caratula"].startswith("data:image/jpeg"))
+        self.assertEqual(self.m.ahora()["color"][1:3], "f0")  # rojo
+        self.m._enterarse({"hay": False})
+        self.assertEqual(self.m.ahora(), {"hay": False})
+
+    def test_quita_el_marco_de_spotify(self):
+        con_marco = np.full((300, 300, 3), 18, np.uint8)
+        con_marco[:234, 33:267] = np.random.default_rng(0).integers(0, 255, (234, 234, 3))
+        self.assertEqual(sin_marco(con_marco).shape, (234, 234, 3))
+        lisa = np.random.default_rng(0).integers(0, 255, (300, 300, 3), dtype=np.uint8)
+        self.assertEqual(sin_marco(lisa).shape, (300, 300, 3))
+
+
+if __name__ == "__main__":
+    unittest.main()

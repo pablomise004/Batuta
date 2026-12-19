@@ -1,0 +1,181 @@
+# Batuta
+
+Manejar Windows 11 con las manos delante de la cámara, y más adelante con la voz. Una isla flotante, arriba
+en la pantalla, cuenta qué está entendiendo y enseña la música que suena. Todo se calcula en el ordenador.
+
+## Arrancar
+
+Abre **Batuta** desde el menú Inicio o el escritorio. Arriba, en el centro de la pantalla, sale la
+**isla**: si ya estaba abierta, da un salto para que la veas. Acerca el cursor y
+pulsa **Cámara**. En **Ajustes**, **Por dentro** abre el visor (<http://localhost:8777>).
+
+El ratón no se mueve hasta que actives **Mover mi ratón**. **F8** lo para desde cualquier ventana.
+
+| Gesto | Qué hace |
+|---|---|
+| Solo el índice estirado | Mover el cursor |
+| Juntar y separar pulgar e índice | Clic |
+| Lo mismo dos veces en menos de un segundo | Doble clic |
+| Juntarlos, esperar 0,8 s y mover la mano | Arrastrar |
+| Mano abierta y juntar pulgar y corazón un instante | Clic derecho |
+| Mano abierta y juntar pulgar y anular un instante | Clic de la rueda |
+| Índice y corazón estirados | Scroll: subir o bajar esos dos dedos, sin mover la mano. Si los dejas arriba o abajo, sigue; al volver a su sitio, para |
+| Mano abierta | El cursor espera mientras recolocas la mano |
+| Pulgar y meñique juntos | Se reconoce, pero todavía no hace nada |
+| Puño mantenido 0,7 s | Pausa: se apaga todo. Repetirlo para seguir |
+
+**Si hay más de una mano**, manda la primera. Solo pierde el sitio si está sin hacer nada y la otra
+apunta 0,4 s, o si se va. Las demás no hacen nada.
+
+**Si la cámara la pierde un momento**, se la espera 0,6 s (1 s si estás arrastrando, para que no se
+caiga lo que llevas) y sigue donde estaba. Ese rato no cuenta para nada que haya que mantener.
+
+**Mientras escribes** en el teclado, y hasta 0,8 s después, las manos no hacen nada.
+
+**Cuando no la usas, la isla se minimiza**: se queda colgando del borde de arriba, con lo justo: dónde está tu
+mano en la cámara, qué estás haciendo y la carátula de lo que suena. Los avisos importantes salen también
+así. Al acercar el cursor se suelta del borde y se abre; al cambiar de canción asoma tres segundos, salvo que
+estés manejando el ratón con la mano. En **Ajustes** puedes dejarla siempre entera.
+
+**La música.** Carátula, por dónde va, pausa, anterior y siguiente, orden aleatorio, repetir y el volumen de Spotify (no el
+del ordenador). No hay que iniciar sesión: usa los mandos de música de Windows, los mismos que las teclas
+multimedia. Funciona con la cámara apagada. En **Ajustes** eliges que enseñe solo Spotify, todo lo que suene (también un vídeo
+del navegador) o nada. Si Spotify está cerrado, sale un botón para abrirlo.
+
+**La isla** enseña tu mano dentro de la cámara: los bordes del recuadro son el final de la cámara, y
+cuando queda poca dice cuánta. Al lado cuenta qué está entendiendo y, si se para, por qué.
+Está siempre encima y no se mueve de su pantalla. Los clics la atraviesan salvo en ella misma. Al acercar el
+cursor gotean cuatro botones: **Cámara**, **Mover ratón**, **Ajustes** y **Cerrar**, que pide un segundo clic. Junto al cursor
+solo salen los avisos de los botones del ratón.
+
+En **Ajustes** eliges qué se ve en el recuadro (la cámara, atenuada, los dedos de colores, la mano en 3D o un punto), su
+tamaño y qué datos quieres ver en directo. Ahí están también **Por dentro** y
+**Otra pantalla**. Los ajustes se quedan abiertos hasta que los cierras.
+
+**El cursor y la mano llegan al final a la vez.** Mientras la mano recorre lo que le queda de cámara, el
+cursor recorre lo que le queda de pantalla, haya los monitores que haya. Despacio va algo por detrás,
+para apuntar fino, y rápido por delante. Si aun así la mano se sale antes, ese lado de la pantalla se
+ilumina: abre la mano, vuelve al centro y sigue. Los ajustes se guardan en `ajustes.json`.
+
+**Ha fallado algo** guarda en `fallos/` el último minuto de gestos, para poder repetirlo y corregirlo:
+solo los puntos de la mano y los gestos, ninguna imagen.
+
+La imagen no se guarda ni sale del ordenador. Al cerrar la página, la cámara se apaga a los 4 s.
+
+## Instalar y actualizar
+
+`instalar/salida/Instalar Batuta.exe` la instala para tu usuario, sin permisos de administrador, en
+`%LOCALAPPDATA%\Programs\Batuta`. Se quita desde Configuración → Aplicaciones. Tus ajustes van aparte, en
+`%APPDATA%\Batuta`, con `registro.txt` (lo que dijo el motor la última vez) y `fallos/`; al actualizar o quitarla se quedan.
+
+**La aplicación instalada no cambia al tocar este código.** Para pasarle los cambios, y luego cerrarla y abrirla:
+
+    powershell -ExecutionPolicy Bypass -File instalar\actualizar.ps1
+
+Si cambian las librerías o Electron, o quieres un instalador al día, créalo otra vez:
+
+    .venv\Scripts\python.exe instalar\empaquetar.py
+
+**Desde el código, en otro ordenador:** hacen falta Windows 11, Python 3.13 y Node. Ejecuta `npm install` en `isla/` y
+luego `iniciar.bat`, que prepara el resto la primera vez.
+
+Para probar cambios sin instalar, `iniciar.bat` arranca el código de esta carpeta. Cierra antes la
+aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpeta, no los de la instalada.
+
+## Por dentro
+
+- `motor.py`: cámara → MediaPipe → gestos → ratón, en su propio hilo.
+- `gestos.py`: la geometría y los tiempos. Aquí se ajusta la sensibilidad (constantes de arriba).
+- `puntero.py`: rellena el movimiento del cursor entre fotogramas (previsión + muelle).
+- `cara.py`: no deja que la cara, el cuello o una sombra cuenten como mano.
+- `ajustes_camara.py`: mantiene la cámara a 30 fps con poca luz.
+- `aviso.py`: la etiqueta junto al cursor. Los clics la atraviesan.
+- `resplandor.py`: la luz en los lados de la pantalla.
+- `musica.py`: lo que suena y sus mandos. Habla con `musica/musica.exe` (`musica.cs`), que se compila solo con el
+  compilador que trae Windows (`musica/construir.bat`). Si se cierra Batuta, se cierra él.
+- `raton.py`: mueve el ratón de Windows, en todos los monitores.
+- `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
+- `isla/`: la ventana flotante (Electron + React). `principal.js` es la ventana. Lo que se ve: `isla.jsx`, con
+  `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música) y `ajustes.jsx`. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
+- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor.
+- `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
+  `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
+- `pruebas.py`: pruebas de los gestos, sin cámara (`.venv\Scripts\python.exe pruebas.py`).
+
+## Plan
+
+1. Manos. **Hecho.**
+2. Isla flotante y aplicación instalable. **Hecho.**
+3. Música: carátula y mandos en la isla. **Hecho.** Buscar canciones y listas por su nombre necesita la API de
+   Spotify con tu cuenta, y llegará con la voz.
+4. Voz y acciones básicas: palabra de activación, lista cerrada de acciones y confirmar lo peligroso. Las
+   órdenes entran como texto por un único sitio, vengan del micrófono o del móvil.
+5. Preguntas a la IA (Groq) y más gestos.
+6. Desde el móvil, fuera de casa. Sin abrir puertos: el ordenador y el móvil se conectan los dos al servidor.
+   - Primero, órdenes habladas o escritas, con la respuesta y una captura de la pantalla.
+   - Después, ver la pantalla en directo y manejarla.
+   - Seguridad: emparejar el móvil con un código en la pantalla, cifrado de extremo a extremo (el servidor no
+     puede leer ni inventar órdenes), poder desvincularlo, y aviso en la isla mientras esté conectado.
+   - Límites: el ordenador tiene que estar encendido y sin suspender, y Windows no deja ver desde una aplicación
+     normal la pantalla de bloqueo ni los avisos de administrador.
+
+## Cosas aprendidas
+
+- **Dedos tapados.** Cuando un dedo tapa a otro, MediaPipe se inventa dónde está el que no ve. Para
+  elegir el dedo de una pinza se mira también cuál está doblado, y se puede rectificar al momento. De
+  lado falla más: la etiqueta avisa.
+- **Cara con poca luz.** Con la luz de una habitación de verdad, el detector de fábrica acertó 0 de 31 imágenes; con
+  contraste por zonas (CLAHE), 22 de frente y 25 de perfil.
+- **Mano real.** Dibujada sobre los puntos de la cámara salía deformada. Ahora las proporciones son
+  fijas (arriba de `mano.js`) y la cámara solo da los ángulos, con los topes de una mano de verdad.
+- **Movimientos imposibles.** La cámara a veces ve la palma al revés, cambia izquierda por derecha o se inventa los
+  dedos tapados, y la mano 3D daba saltos. Ahora recuerda la postura (`Postura`, en `mano.js`): los dedos que no se
+  ven giran con la palma en vez de moverse solos, cada articulación tiene su tope, y nada va más rápido
+  que una mano de verdad. Girando 180° con los dedos quietos en simulación, el error típico baja de 17° a 11° y el
+  peor tirón, de 57 a 16 radianes por segundo. Cerrar el puño deprisa no se retrasa.
+- **Medidas en 3D, no.** Los puntos en metros de MediaPipe ven el puño a medio abrir.
+- **Dedos cerrados que parecen separados.** La cámara ve bien si dos puntas se tocan de lado a lado, pero la
+  profundidad se la inventa: en una grabación real los dejaba a 0,6 palmas. Para detectar la pinza, la
+  profundidad cuenta la mitad; en la mano 3D, el dedo se curva y el pulgar va a buscarlo hasta cerrar el círculo.
+- **Clics sin mover el cursor.** El cursor sigue los nudillos, no la punta del índice, que baja al
+  pinchar. Al cerrarse la pinza vuelve además a donde estaba cuando los dedos empezaron a juntarse.
+- **Nada se selecciona por error.** El botón no se pulsa hasta que pasa la espera para arrastrar; un
+  clic normal se da entero al separar los dedos.
+- **Scroll sin clics.** Durante el scroll y 0,35 s después no hay clics, porque al cambiar de gesto los
+  dedos rozan el pulgar.
+- **Cámara rápida.** De fábrica, con poca luz la cámara baja a unas 8 fotos por segundo y Windows
+  las repite hasta 30, así que los fps que anuncia engañan. `ajustes_camara.py` le quita ese permiso
+  y sube la gamma para compensar: unas 28 reales con la misma claridad. Al apagar vuelve a los
+  valores de fábrica. Si algo mata Batuta de golpe, quedan puestos hasta la próxima vez que se apague.
+- **Cursor fluido.** En simulación a 30 fps, los tirones bajan unas 40 veces a cambio de unos 16 ms
+  más de retraso (suavidad al 50 %). Con menos fotogramas, el retraso crece.
+- **Quedarse sin cámara.** Antes el cursor multiplicaba el movimiento por un número fijo, así que nada
+  hacía coincidir el final de la cámara con el de la pantalla. Simulando a una persona que va a sitios
+  al azar, había que recolocar la mano 1 vez por minuto con dos pantallas, y hasta 4 cerca de la cámara; ahora, ninguna. A
+  cambio se tarda algo más en llegar a cada sitio si la mano está a distancia normal (1,05 → 1,36 s).
+- **El final de abajo.** Con datos de una mano real: para bajar del todo, la punta del dedo y la muñeca
+  se salían de la imagen y dejaba de apuntar. Ahora el final llega con la mano entera dentro. Simulando
+  bordes y esquinas con sus puntos, abajo se perdía el 42 % de las veces; ahora, ninguna.
+- **El pulgar al apuntar** descansa cerca del índice: pararse por eso congelaba el cursor una cuarta
+  parte del tiempo. Solo se para si el pulgar se está acercando deprisa.
+- **Dedos fuera de la imagen.** MediaPipe se los inventa, y de ahí salió un clic falso. Con ellos fuera no
+  empieza ninguno.
+- **Scroll con dos dedos.** Cuenta cuánto asoman índice y corazón sobre sus nudillos, no dónde está la mano.
+  La vuelta de los dedos a su sitio no cuenta como scroll al revés. Que un dedo esté recto se mide con sus
+  propios huesos, en metros: así se distingue aunque apunte a la cámara.
+- **La isla líquida.** Todo el fondo se pinta en una capa con un filtro (desenfoque y mucho contraste en
+  la transparencia). Para soltarse, dos formas necesitan 14 píxeles de separación.
+- **La gota del borde.** Minimizada, un trozo invisible del marco de la pantalla está en la misma capa líquida: por eso
+  se funde con él, y al bajar se estira hasta soltarse. La capa mide solo lo que haga falta.
+- **La carátula** llega algo después que el título, así que se mira durante unos segundos. Spotify a veces la da con
+  franjas y su logo: se recortan.
+- **La imagen solo se prepara si alguien la mira**: grande para el visor y pequeña para la isla.
+- **Ratón encima de la isla.** Electron no avisa bien en una ventana que se atraviesa: se mira dónde
+  está el cursor 16 veces por segundo.
+- **Dos manos.** Buscar dos tarda casi el doble que una. La segunda solo se busca cuando la que manda no
+  está haciendo nada o se ha perdido. Se reconoce a la de antes por dónde estaba y por si es la
+  izquierda o la derecha (`Turno`, en `gestos.py`). Antes, un cambio de mano movía el cursor 4000 px.
+- **Clic derecho.** En simulación sale a los 0,13 s de juntar los dedos (antes 0,43 con la mano abierta)
+  y en 3000 cambios de gesto simulados no se escapó ninguno. Si no está claro qué dedo es, espera más.
+- MediaPipe 1.5 no anuncia soporte para Python 3.15: se usa el 3.13.
+- Windows no deja controlar ventanas abiertas como administrador.
