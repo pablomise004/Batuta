@@ -1,5 +1,6 @@
 """Pruebas de la parte de gestos, sin cámara ni ratón:  python pruebas.py"""
 
+import asyncio
 import base64
 import io
 import tempfile
@@ -11,6 +12,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+import cifrado
+import ordenes
 from aviso import explicar
 from cara import Cara
 from volumen import Volumen
@@ -21,6 +24,7 @@ from grabacion import Grabadora, leer
 from musica import Musica, sin_marco
 from puntero import Suavizador
 from raton import Raton
+from voz import MUESTRAS, Voz, sin_llamada
 
 # Mano de frente, dedos hacia arriba, en una imagen cuadrada.
 NUDILLOS = {"indice": (0.44, 0.50), "corazon": (0.50, 0.48), "anular": (0.56, 0.50), "menique": (0.61, 0.54)}
@@ -1101,6 +1105,217 @@ class SinVolver(unittest.TestCase):
             visto[round(i / 30 - 29 / 30, 2)] = (c.situacion, bool(c.bordes))
         self.assertEqual(visto[2.0], ("fuera", True))
         self.assertEqual(visto[4.0], ("sin_mano", False))
+
+
+class MandosDeMentira:
+    """Motor, música y volumen que no tocan nada: solo apuntan lo que les piden."""
+
+    def __init__(self):
+        self.hecho, self.estado, self.encendido, self.nivel = [], {"hay": True, "suena": True}, False, 0.5
+
+    def encender(self, si):
+        self.hecho.append(("camara", si))
+
+    def ordenar(self, que):
+        self.hecho.append(("musica", que))
+
+    def poner(self, nivel):
+        self.nivel = nivel
+        return True
+
+    def leer(self):
+        return self.nivel
+
+
+class OrdenesHabladas(unittest.TestCase):
+    def setUp(self):
+        self.m = MandosDeMentira()
+        self.o = ordenes.Ordenes(self.m, self.m, self.m)
+
+    def hacer(self, que, texto="", donde="", numero=0):
+        return self.o.hacer({"que": que, "texto": texto, "donde": donde, "numero": numero})
+
+    def test_lo_que_no_esta_en_la_lista_no_se_hace(self):
+        for que in ("borrar", "ejecutar", "_tecla_windows", "programas", "", None):
+            with self.assertRaises(ordenes.NoPuedo):
+                self.hacer(que)
+
+    def test_todo_lo_de_la_lista_existe(self):
+        for que in ordenes.QUE_HACE:
+            self.assertTrue(callable(getattr(self.o, "hacer_" + que)))
+
+    def test_solo_abre_paginas_de_internet(self):
+        with patch.object(ordenes, "ir_a") as ir_a:
+            self.hacer("web", "youtube.com")
+            ir_a.assert_called_once_with("https://youtube.com", "")
+            for mala in ("file:///c:/windows", "javascript:alert(1)", "localhost:8777", "127.0.0.1", "ms-settings:", "a@b.com", "", "http://x.com:81"):
+                with self.assertRaises(ordenes.NoPuedo, msg=mala):
+                    self.hacer("web", mala)
+            self.assertEqual(ir_a.call_count, 1)
+
+    def test_lo_que_se_busca_va_escapado(self):
+        with patch.object(ordenes, "ir_a") as ir_a:
+            self.hacer("buscar", 'gatos & "perros"', "youtube")
+            self.assertEqual(ir_a.call_args[0][0], "https://www.youtube.com/results?search_query=gatos+%26+%22perros%22")
+
+    def test_apagar_y_cerrar_piden_permiso_y_no_hacen_nada_solos(self):
+        with patch.object(ordenes.subprocess, "run") as run, patch.object(ordenes, "ventanas", return_value=[(1, "chrome", "Hola - Google Chrome")]):
+            for que, texto in (("apagar", ""), ("reiniciar", ""), ("suspender", ""), ("cerrar", "Chrome")):
+                with self.assertRaises(ordenes.ConPermiso):
+                    self.hacer(que, texto)
+            run.assert_not_called()
+
+    def test_para_confirmar_hay_que_decir_la_frase(self):
+        di = "sí, apágalo"
+        for vale in ("Sí, apágalo.", "Oye Windows, sí, apágalo", "sí, sí, apágalo", "Sí. Apagalo"):
+            self.assertTrue(ordenes.confirma(vale, di), vale)
+        for no in ("Sí.", "Vale", "Apágalo", "No, no lo apagues", "Sí, ciérralo", "", "si no apágalo", "y entonces sí, apágalo"):
+            self.assertFalse(ordenes.confirma(no, di), no)
+
+    def test_el_volumen_no_se_pasa(self):
+        self.hacer("volumen", numero=900)
+        self.assertEqual(self.m.nivel, 1)
+        self.hacer("cambiar_volumen", numero=-30)
+        self.assertAlmostEqual(self.m.nivel, 0.7)
+
+    def test_pausar_lo_que_ya_esta_parado_no_lo_pone_en_marcha(self):
+        self.hacer("musica", "pausa")
+        self.m.estado["suena"] = False
+        self.hacer("musica", "pausa")
+        self.assertEqual(self.m.hecho, [("musica", "pausa")])
+
+    def test_encuentra_los_programas_por_su_nombre(self):
+        lista = ["Google Chrome", "Chrome Remote Desktop", "Word", "Calculadora", "Visual Studio Code"]
+        for dice, es in (("Chrome", "Google Chrome"), ("la calculadora", "Calculadora"), ("vs code", "Visual Studio Code"), ("Photoshop", None), ("", None)):
+            self.assertEqual(ordenes.mas_parecido(dice, lista), es)
+
+
+class Hablar(unittest.TestCase):
+    def test_sabe_si_le_llaman(self):
+        for texto, queda in (
+            ("Oye Windows, ábreme Chrome.", "ábreme Chrome"),
+            ("Oye, Windows. ¿Qué hora es?", "¿Qué hora es?"),
+            ("y por eso, oye Windows, pausa", "pausa"),
+            ("Hoy Windows, sube el volumen", "sube el volumen"),
+            ("Oye Grok", ""),
+            ("En este vídeo hoy Windows 11 trae cosas", None),
+            ("Oye, Juan, dos cosas", None),
+            ("", None),
+        ):
+            self.assertEqual(sin_llamada(texto), queda, texto)
+
+    def test_la_clave_se_guarda_cifrada(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "claves.dat"
+            cifrado.guardar(f, "gsk_secreto")
+            self.assertNotIn(b"secreto", f.read_bytes())
+            self.assertEqual(cifrado.leer(f), "gsk_secreto")
+            cifrado.borrar(f)
+            self.assertIsNone(cifrado.leer(f))
+
+    def con_voz(self, prueba):
+        """Una voz sin micrófono ni internet. `prueba(voz, sonar)`: sonar(segundos, fuerza) mete sonido."""
+
+        class Oido:
+            def __init__(self, al_sonar, al_oir, al_fallar):
+                self.al_sonar = al_sonar
+
+            def start(self):
+                pass
+
+            cerrar = start
+
+        class Cerebro:
+            clave, quedan, dice = None, {}, ""
+
+            async def oir(self, _):
+                return self.dice
+
+            async def cerrar(self):
+                pass
+
+        async def todo():
+            with tempfile.TemporaryDirectory() as d, patch.object(ordenes.Ordenes, "programas", return_value={}):
+                m = MandosDeMentira()
+                voz = Voz(lambda: None, m, m, m, Path(d), Cerebro(), Oido)
+                voz._cerebro.clave = "gsk_x"
+                voz.elegir({"si": True})
+                azar = np.random.default_rng(0)
+
+                async def sonar(segundos, fuerza):
+                    for _ in range(round(segundos / 0.08)):
+                        voz._sonido.poner(azar.normal(0, fuerza, 1280).astype(np.int16).tobytes())
+                        await asyncio.sleep(0)
+                        await asyncio.sleep(0)
+
+                await prueba(voz, sonar)
+                await voz.cerrar()
+
+        asyncio.run(todo())
+
+    def test_la_frase_acaba_al_callarse(self):
+        async def prueba(voz, sonar):
+            await sonar(3, 30)
+            desde = voz._sonido.oidas
+            await sonar(1, 3000)  # «Oye Windows»
+            hasta = voz._sonido.oidas
+            frase = asyncio.create_task(voz._frase(desde, hasta, sola=True))
+            await sonar(1.5, 30)
+            await sonar(2, 3000)
+            await sonar(0.6, 30)  # una pausa corta no la corta
+            await sonar(1, 3000)
+            self.assertFalse(frase.done())
+            await sonar(1.2, 30)
+            self.assertAlmostEqual(len(await frase) / 2 / MUESTRAS, 1 + 1.5 + 2 + 0.6 + 1 + 0.9 + 0.33, delta=0.3)
+
+        self.con_voz(prueba)
+
+    def test_si_no_dices_nada_no_manda_nada(self):
+        async def prueba(voz, sonar):
+            await sonar(4, 30)
+            hasta = voz._sonido.oidas
+            frase = asyncio.create_task(voz._frase(hasta, hasta, sola=True))
+            await sonar(6, 30)
+            self.assertIsNone(await frase)
+
+        self.con_voz(prueba)
+
+    def preguntar(self, dice=None, boton=None, espera=0):
+        hecho = []
+
+        async def prueba(voz, sonar):
+            voz._cerebro.dice = dice
+            await sonar(3, 30)
+            permiso = ordenes.ConPermiso("¿Lo apago?", "sí, apágalo", lambda: hecho.append(1) or "Apagar", espera, "En")
+            with patch.object(ordenes.Ordenes, "hacer", side_effect=permiso):
+                tarea = asyncio.create_task(voz._cumplir("", [{"que": "apagar"}], []))
+                await asyncio.sleep(0.5)
+                if boton:
+                    voz.ordenar(boton)
+                elif dice:
+                    await sonar(1.5, 3000)
+                    await sonar(1.2, 30)
+                else:
+                    await sonar(9, 30)
+                if espera:
+                    await asyncio.sleep(0.3)
+                    self.assertEqual(voz.estado["que"], "cuenta")
+                    voz.ordenar("no")
+                await tarea
+
+        self.con_voz(prueba)
+        return bool(hecho)
+
+    def test_solo_lo_hace_si_lo_confirmas(self):
+        self.assertTrue(self.preguntar("Sí, apágalo."))
+        self.assertTrue(self.preguntar(boton="si"))
+        self.assertFalse(self.preguntar("Sí."))
+        self.assertFalse(self.preguntar("No."))
+        self.assertFalse(self.preguntar(boton="no"))
+        self.assertFalse(self.preguntar())  # callarse es que no
+
+    def test_se_puede_parar_en_la_cuenta_atras(self):
+        self.assertFalse(self.preguntar("Sí, apágalo.", espera=10))
 
 
 if __name__ == "__main__":

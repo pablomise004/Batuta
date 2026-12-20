@@ -5,9 +5,10 @@ import { Ajustes, Datos, useGustos } from "./ajustes.jsx";
 import { ANCHO, ARRIBA, BOTON, Filtros, Fondo, HUECO, PEGADA, sitioDe } from "./liquido.jsx";
 import { Cancion, Caratula, Ondas, Tarjeta } from "./musica.jsx";
 import { Recuadro } from "./vista.jsx";
+import { Habla, hablando, useAltavoz } from "./voz.jsx";
 
 // Fuera de la ventana de Electron (en un navegador, para probar) no hay a quién avisar
-const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
+const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), clave: () => window.open("/#voz"), asomar() {}, alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
 
 // ── Dibujos ──
 
@@ -32,6 +33,7 @@ const TRAZOS = {
   mover: <path d="M5 3.500 10 20l2.600-6.800L19.500 10.500z" />,
   cerrar: <path d="m6 6 12 12M18 6 6 18" />,
   ocultar: <path d="M4 19.500h16M12 4v10.500M7.500 10.500l4.500 4.500 4.500-4.500" />,
+  micro: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" /></>,
   salir: <path d="M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0" />,
   musica: <path d="M9 17.5V6l9-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM18 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" />,
 };
@@ -94,6 +96,8 @@ const ESTADOS = {
 function useBatuta() {
   const [estado, poner] = useState({ camara: "desconectada" });
   const [musica, sonar] = useState({ hay: false });
+  const [voz, hablar] = useState({ que: "apagada" });
+  const [audio, decir] = useState(null);
   const canal = useRef(null);
   const foto = useRef(null);
   const oculta = useRef(false); // sin nadie que la vea, no se dibuja nada
@@ -105,7 +109,13 @@ function useBatuta() {
       c.binaryType = "arraybuffer";
       c.onopen = () => ventana.latido();
       c.onmessage = async ({ data }) => {
-        if (typeof data === "string") return sonar({ ...JSON.parse(data).musica, desde: performance.now() });
+        if (typeof data === "string") {
+          const llega = JSON.parse(data);
+          if (llega.musica) sonar({ ...llega.musica, desde: performance.now() });
+          if (llega.voz) hablar(llega.voz);
+          if (llega.audio) decir({ mp3: llega.audio });
+          return;
+        }
         const largo = new DataView(data).getUint32(0, true);
         const nuevo = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, largo)));
         const importa = `${nuevo.camara} ${nuevo.raton}`;
@@ -121,6 +131,7 @@ function useBatuta() {
       c.onclose = () => {
         if (!vivo) return;
         poner({ camara: "desconectada" });
+        hablar({ que: "apagada" });
         setTimeout(conectar, 1000);
       };
     };
@@ -129,7 +140,8 @@ function useBatuta() {
     return () => { vivo = false; clearInterval(reloj); canal.current.close(); };
   }, []);
   const mandar = useCallback((orden) => canal.current?.readyState === WebSocket.OPEN && canal.current.send(JSON.stringify(orden)), []);
-  return [estado, mandar, foto, musica];
+  useAltavoz(audio, voz.que, mandar);
+  return [estado, mandar, foto, musica, voz];
 }
 
 /** La vista de ahora. Las situaciones pasajeras esperan un poco, y los clics se quedan un momento. */
@@ -213,7 +225,7 @@ const Ruedecita = ({ nivel }) => (
 // ── La isla ──
 
 function Isla() {
-  const [e, mandar, foto, sonido] = useBatuta();
+  const [e, mandar, foto, sonido, voz] = useBatuta();
   const [vista, clic, sabido] = useVista(e);
   const [gustos, cambiar] = useGustos();
   const hayMano = useHayMano(e);
@@ -231,10 +243,11 @@ function Isla() {
   const musica = gustos.musica === "nada" ? { hay: false } : sonido;
   const pedir = useCallback((orden, valor) => mandar({ musica: orden, valor }), []);
   const [asoma, asomar] = useState(false);
-  const mini = gustos.isla === "mini" && !abierto && !asoma;
+  const habla = hablando(voz);
+  const mini = gustos.isla === "mini" && !abierto && !asoma && !habla;
   // Un recuadro vacío no dice nada. Con los ajustes abiertos se ve siempre, para elegir
   const conRecuadro = encendida && ((hayMano && (!e.pausado || gustos.enPausa)) || abierto === "ajustes");
-  const arriba = oculta ? -(medida.height + 30) : mini ? PEGADA : ARRIBA;
+  const arriba = oculta && !habla ? -(medida.height + 30) : mini ? PEGADA : ARRIBA;
 
   // La isla nace como una gota que cae de arriba, y crece y encoge hasta lo que mide su contenido
   const muelle = quieto ? { stiffness: 1e4, damping: 200 } : { stiffness: 330, damping: 25 };
@@ -266,8 +279,12 @@ function Isla() {
     return () => o.disconnect();
   }, [abierto]);
 
+  useEffect(() => ventana.asomar(habla), [habla]); // aunque esté oculta, al hablarle sale
+
   // Hasta dónde llega la isla: ahí los clics son suyos, y fuera la atraviesan
-  const cuantos = gustos.musica !== "nada" && !musica.hay ? 5 : 4; // botones que gotean de la isla
+  const conSpotify = gustos.musica !== "nada" && !musica.hay;
+  const conVoz = voz.que !== "apagada" && voz.que !== "sin_clave";
+  const cuantos = 4 + conSpotify + conVoz; // botones que gotean de la isla
   const filaBotones = cuantos * (BOTON.ancho + HUECO) - HUECO;
   useEffect(() => {
     const cuelga = abierto === "ajustes" ? panel.alto + HUECO : abierto ? BOTON.alto + HUECO : 0;
@@ -322,13 +339,16 @@ function Isla() {
   const botones = [
     { icono: "camara", texto: "Cámara", si: encendida, no: e.camara === "abriendo" || e.camara === "desconectada", hacer: () => mandar({ camara: !encendida }) },
     { icono: "raton", texto: "Mover ratón", si: !!e.raton, no: !encendida, hacer: () => mandar({ raton: !e.raton }) },
-    ...(cuantos === 5 ? [{ icono: "musica", texto: "Spotify", no: e.camara === "desconectada", hacer: () => pedir("abrir") }] : []),
+    ...(conVoz ? [{ icono: "micro", texto: "Hablar", si: voz.que === "oyendo", no: voz.que.startsWith("sin_"), hacer: () => mandar({ voz: "hablar" }) }] : []),
+    ...(conSpotify ? [{ icono: "musica", texto: "Spotify", no: e.camara === "desconectada", hacer: () => pedir("abrir") }] : []),
     { icono: "ajustes", texto: "Ajustes", hacer: () => abrir("ajustes") },
     { icono: "ocultar", texto: "Ocultar", hacer: ventana.ocultar },
   ];
   const cerrarAjustes = useCallback(() => abrir("botones"), []);
   const ajustar = useCallback((ajustes) => mandar({ ajustes }), []);
   const salir = useCallback(() => mandar({ cerrar: true }), []);
+  const responder = useCallback((que) => mandar({ voz: que }), []);
+  const gustarVoz = useCallback((gustos_voz) => mandar({ gustos_voz }), []);
 
   const tono = vista.tono ?? "var(--texto2)";
   const dibujo = (
@@ -348,7 +368,9 @@ function Isla() {
 
       <motion.div className="isla" style={{ width: ancho, height: alto, y: caida }}>
         <div className={`dentro ${mini ? "mini-isla" : ""}`} ref={dentro} style={{ "--musica": musica.color ?? "#d6d6d6" }}>
-          {mini ? (
+          {habla ? (
+            <motion.div key="habla" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: quieto ? 0 : 0.05 }}><Habla v={voz} responder={responder} /></motion.div>
+          ) : mini ? (
             <motion.div key="mini" className="fila" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: quieto ? 0 : 0.08 }}>
               <AnimatePresence initial={false}>
                 {conRecuadro && <Hueco key="recuadro" ancho={72} quieto={quieto}><Recuadro e={e} foto={foto} modo={gustos.vista} mini /></Hueco>}
@@ -407,7 +429,7 @@ function Isla() {
             initial={{ opacity: 0, y: quieto ? 0 : -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.24, delay: quieto ? 0 : 0.16, ease: SALIDA }}>
             <div className="dentro-panel" ref={dentroPanel}>
-              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} />
+              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} voz={voz.que} clave={!!voz.clave} gustosVoz={voz.gustos} gustarVoz={gustarVoz} ponerClave={ventana.clave} />
             </div>
           </motion.section>
         )}

@@ -51,6 +51,13 @@ function conectar() {
 }
 
 async function recibir(datos) {
+  if (typeof datos === "string") {
+    const { voz, clave, audio } = JSON.parse(datos);
+    if (voz) recibirVoz(voz);
+    if (clave !== undefined) recibirClave(clave);
+    if (audio) recibirAudio(audio);
+    return;
+  }
   const largo = new DataView(datos).getUint32(0, true);
   const estado = JSON.parse(new TextDecoder().decode(new Uint8Array(datos, 4, largo)));
   if (datos.byteLength > 4 + largo) {

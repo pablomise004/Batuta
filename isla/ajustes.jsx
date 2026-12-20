@@ -73,9 +73,11 @@ const MUSICAS = [{ id: "spotify", texto: "Spotify" }, { id: "todo", texto: "Todo
 const SENTIDOS = [{ id: true, texto: "Como el móvil" }, { id: false, texto: "Como la rueda" }];
 const MANOS = [{ id: "derecha", texto: "Derecha" }, { id: "izquierda", texto: "Izquierda" }, { id: "las dos", texto: "Las dos" }];
 const SI_O_NO = [{ id: true, texto: "Sí" }, { id: false, texto: "No" }];
+const CONTESTA = [{ id: true, texto: "En alto" }, { id: false, texto: "Escrito" }];
+const NO_OYE = { sin_micro: "No oigo ningún micrófono", sin_idioma: "A Windows le falta el reconocimiento de voz en español" };
 const TAMANOS = [{ id: "chico", texto: "Pequeño" }, { id: "grande", texto: "Grande" }];
 
-export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, mano, ajustar, arranque, arrancar }) {
+export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, mano, ajustar, arranque, arrancar, voz, clave, gustosVoz, gustarVoz, ponerClave }) {
   // Salir pide un segundo clic, para no cerrarla sin querer
   const [seguro, preguntar] = useState(0);
   useEffect(() => {
@@ -110,8 +112,19 @@ export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibuj
           <button key={d} aria-pressed={gustos.datos.includes(d)} onClick={() => alternar(d)}><i />{nombre}</button>
         ))}
       </div>
-      <div className="linea ancha"><h3>Mano que manda</h3><Opciones nombre="Mano que manda" opciones={MANOS} valor={mano} alElegir={(cual) => ajustar({ mano: cual })} /></div>
-      <div className="linea ancha"><h3>Scroll</h3><Opciones nombre="Hacia dónde va el scroll" opciones={SENTIDOS} valor={movil} alElegir={(si) => ajustar({ movil: si })} /></div>
+      {clave ? (
+        <div className="pareja">
+          <div><h3>Escuchar «Oye Windows»</h3><Opciones nombre="Escuchar «Oye Windows»" opciones={SI_O_NO} valor={gustosVoz.si} alElegir={(si) => gustarVoz({ si })} /></div>
+          <div><h3>Contestar</h3><Opciones nombre="Cómo contesta" opciones={CONTESTA} valor={gustosVoz.alto} alElegir={(alto) => gustarVoz({ alto })} /></div>
+        </div>
+      ) : (
+        <div className="linea ancha"><h3>Hablar con Batuta</h3><button className="suelto" onClick={ponerClave}><Dibujo de="micro" />Poner la clave de Groq</button></div>
+      )}
+      {NO_OYE[voz] && <p className="pega">{NO_OYE[voz]}</p>}
+      <div className="pareja">
+        <div><h3>Mano que manda</h3><Opciones nombre="Mano que manda" opciones={MANOS} valor={mano} alElegir={(cual) => ajustar({ mano: cual })} /></div>
+        <div><h3>Scroll</h3><Opciones nombre="Hacia dónde va el scroll" opciones={SENTIDOS} valor={movil} alElegir={(si) => ajustar({ movil: si })} /></div>
+      </div>
       {arranque !== null && (
         <div className="linea"><h3>Arrancar con Windows</h3><Opciones nombre="Arrancar con Windows" opciones={SI_O_NO} valor={arranque} alElegir={arrancar} /></div>
       )}

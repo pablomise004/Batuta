@@ -48,6 +48,21 @@ class Volumen:
         if self.nivel is not None and nivel is not None:
             self._poner(nivel)
 
+    def poner(self, nivel):
+        """Para una vez: abre, lo pone y suelta. Falso si no hay por dónde suene."""
+        self.abrir()
+        hay = self.nivel is not None
+        if hay:
+            self._poner(nivel)
+        self.cerrar()
+        return hay
+
+    def leer(self):
+        self.abrir()
+        nivel = self.nivel
+        self.cerrar()
+        return nivel
+
     def _poner(self, nivel):
         """Al subirlo se quita el silencio, como con las teclas."""
         nivel = min(max(nivel, 0.0), 1.0)

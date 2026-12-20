@@ -1,7 +1,8 @@
 # Batuta
 
-Manejar Windows 11 con las manos delante de la cámara, y más adelante con la voz. Una isla flotante, arriba
-en la pantalla, cuenta qué está entendiendo y enseña la música que suena. Todo se calcula en el ordenador.
+Manejar Windows 11 con las manos delante de la cámara y con la voz. Una isla flotante, arriba en la pantalla, cuenta
+qué está entendiendo y enseña la música que suena. La cámara se analiza en el ordenador; la voz usa internet solo
+después de decir «Oye Windows».
 
 ## Arrancar
 
@@ -41,6 +42,20 @@ estés manejando el ratón con la mano. En **Ajustes** puedes dejarla siempre en
 del ordenador). No hay que iniciar sesión: usa los mandos de música de Windows, los mismos que las teclas
 multimedia. Funciona con la cámara apagada. En **Ajustes** eliges que enseñe solo Spotify, todo lo que suene (también un vídeo
 del navegador) o nada. Si Spotify está cerrado, sale un botón para abrirlo.
+
+**La voz.** «Oye Windows, ábreme Chrome y busca YouTube», «Oye Windows, ¿cuál es la capital de España?». También vale «Oye
+Groq», o el botón **Hablar** de la isla. Hace falta una clave gratuita de [Groq](https://console.groq.com/keys): se pone en
+**Por dentro**, y Windows la guarda cifrada en `%APPDATA%\Batuta`, nunca en esta carpeta. Viene apagada.
+
+- Sabe abrir programas, carpetas y páginas, buscar (Google, YouTube, Spotify, mapas, Wikipedia…), el volumen, los mandos
+  de la música, la cámara y el ratón de Batuta, enseñar el escritorio, bloquear la pantalla y contestar preguntas.
+- **Cerrar un programa, apagar, reiniciar y suspender** hay que confirmarlo con la frase entera («sí, apágalo») o el botón:
+  un «sí» suelto no vale, porque lo puede decir un vídeo. Apagar y reiniciar esperan además 10 segundos, y se paran con
+  un «no», con el botón o volviendo a llamarle.
+- No puede borrar, comprar, enviar mensajes ni ejecutar comandos: la IA solo elige de una lista cerrada (`ordenes.py`).
+- **Qué sale del ordenador:** mientras no le llamas, nada. Después, esa frase va a Groq, y lo que contesta en alto, a
+  Microsoft, que lo lee con sus voces de Edge. Es una vía no oficial: si un día falla, la respuesta se queda escrita.
+- El plan gratuito de Groq tiene un límite de consultas al día por modelo. Si se acaba el de uno, sigue otro.
 
 **La isla** enseña tu mano dentro de la cámara: los bordes del recuadro son el final de la cámara, y
 cuando queda poca dice cuánta. Al lado cuenta qué está entendiendo y, si se para, por qué.
@@ -111,14 +126,19 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `resplandor.py`: la luz en los lados de la pantalla.
 - `musica.py`: lo que suena y sus mandos. Habla con `musica/musica.exe` (`musica.cs`), que se compila solo con el
   compilador que trae Windows (`musica/construir.bat`). Si se cierra Batuta, se cierra él.
+- `voz.py`: la conversación: cuándo acaba la frase, si de verdad le has llamado, las preguntas y la cuenta atrás.
+- `oido.py`: el micrófono y `oido/oido.exe` (`oido.cs`), que espera «Oye Windows» con el reconocedor que trae Windows.
+- `cerebro.py`: Groq. Pasa la frase a texto y elige qué hacer.
+- `ordenes.py`: la lista cerrada de lo que se puede hacer hablando, y lo que pide permiso.
+- `cifrado.py`: cifra la clave con tu usuario de Windows.
 - `raton.py`: mueve el ratón de Windows, en todos los monitores.
 - `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
 - `isla/`: la ventana flotante (Electron + React). `principal.js` es la ventana. Lo que se ve: `isla.jsx`, con
-  `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música) y `ajustes.jsx`. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
-- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica.
+  `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música), `voz.jsx` (la conversación) y `ajustes.jsx`. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
+- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica, y `habla.js`, la parte de la voz.
 - `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
   `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
-- `pruebas.py`: pruebas de los gestos, sin cámara (`.venv\Scripts\python.exe pruebas.py`).
+- `pruebas.py`: pruebas de los gestos y de la voz, sin cámara ni micrófono (`.venv\Scripts\python.exe pruebas.py`).
 - `herramientas/entrenar.py`: enseña a `contacto.py` con lo grabado en **Grabar mi mano** y lo examina con una grabación
   que no ha visto. Guarda `modelos/contacto.npz`, que no se sube: es de tu mano. Sin él, Batuta funciona igual, pero
   sin esa ayuda.
@@ -131,10 +151,9 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 1. Manos. **Hecho.**
 2. Isla flotante y aplicación instalable. **Hecho.**
 3. Música: carátula y mandos en la isla. **Hecho.** Buscar canciones y listas por su nombre necesita la API de
-   Spotify con tu cuenta, y llegará con la voz.
-4. Voz y acciones básicas: palabra de activación, lista cerrada de acciones y confirmar lo peligroso. Las
-   órdenes entran como texto por un único sitio, vengan del micrófono o del móvil.
-5. Preguntas a la IA (Groq) y más gestos.
+   Spotify con tu cuenta.
+4. Voz, acciones básicas y preguntas a la IA. **Hecho.**
+5. Spotify con tu cuenta (canciones y listas por su nombre), dictar y más gestos.
 6. Desde el móvil, fuera de casa. Sin abrir puertos: el ordenador y el móvil se conectan los dos al servidor.
    - Primero, órdenes habladas o escritas, con la respuesta y una captura de la pantalla.
    - Después, ver la pantalla en directo y manejarla.
@@ -145,6 +164,11 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 ## Cosas aprendidas
 
+- **«Oye Windows» sin modelos aparte.** El reconocedor clásico de Windows, con dos frases fijas y el dictado para que lo
+  demás tenga dónde encajar, reconoció 24 de 24 llamadas con tres voces sintéticas de España y saltó una vez en 120
+  frases parecidas («Hoy instalé Windows…»). Con un vídeo hablando por detrás baja a algo más de la mitad. Con dos
+  palabras ya dichas y seguridad de 0,6 se sabe que te llaman sin esperar al final, y la isla lo enseña ya. Gasta un 1 %
+  de un núcleo y unos 100 MB. Groq vuelve a comprobar que la frase empieza así; si no, se tira.
 - **A oscuras se perdía la mano.** En una grabación con poca luz se veía el 70 % del tiempo, y ahora el 90 %. Lo que más
   pesaba: al pasar de buscar dos manos a seguir una se empezaba de cero, y en frío a oscuras MediaPipe no la encuentra.
   Ahora el buscador de antes sigue de guardia hasta que el nuevo la tiene. Además, la imagen se reduce a la mitad

@@ -1,8 +1,10 @@
 .venv/
 __pycache__/
 ajustes.json
+voz.json
 fallos/
 musica/musica.exe
+oido/oido.exe
 isla/node_modules/
 isla/.datos/
 instalar/salida/

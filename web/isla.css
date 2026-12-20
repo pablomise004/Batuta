@@ -164,6 +164,36 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .volumen .barra { flex: 1; }
 .volumen .barra .pista i, .volumen .bolita { background: var(--texto); }
 
+/* ── Al hablar con ella ── */
+
+.senal.voz { display: grid; place-items: center; }
+.voces { position: relative; display: flex; align-items: center; justify-content: center; gap: 3px; width: 46px; height: 46px; color: var(--acento); }
+.voces i { width: 8px; height: 10px; border-radius: 4px; background: currentColor; transition: transform 90ms ease-out; }
+.voces.pensando i { animation: piensa 1s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
+.voces.hablando { color: var(--indice); }
+.mal .voces { color: var(--texto2); }
+.voces.hablando i { animation: habla 700ms ease-in-out infinite alternate; }
+.voces i:nth-child(2) { animation-delay: -260ms !important; }
+.voces i:nth-child(3) { animation-delay: -520ms !important; }
+.voces i:nth-child(4) { animation-delay: -130ms !important; }
+@keyframes piensa { from { transform: translateY(-7px); } to { transform: translateY(7px); } }
+@keyframes habla { from { transform: scaleY(0.9); } to { transform: scaleY(2.5); } }
+.habla .fila { gap: 6px; }
+.dicho { position: relative; max-width: 350px; padding: 4px 12px 4px 2px; }
+.dicho p { font-size: 15px; line-height: 1.35; font-weight: 560; text-wrap: pretty; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.dicho small { display: block; font-size: 12.5px; color: var(--texto2); }
+.dicho .tuyo { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-bottom: 1px; }
+.responde { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; min-width: 260px; margin-top: 6px; }
+.responde button { height: 38px; border-radius: 11px; background: var(--pista); font-weight: 600; transition: background-color 140ms ease, transform 140ms var(--salida), opacity 140ms ease; }
+.responde button:hover { background: #3a3a3a; }
+.responde button:active { transform: scale(0.97); }
+.responde button:disabled { opacity: 0.5; cursor: default; }
+.cuenta-atras { position: relative; display: grid; place-items: center; width: 40px; height: 40px; color: var(--acento); }
+.cuenta-atras svg { position: absolute; inset: 0; rotate: -90deg; }
+.cuenta-atras circle { stroke: #3a3a3a; stroke-width: 3; }
+.cuenta-atras circle + circle { stroke: currentColor; stroke-dasharray: 100 200; transition: stroke-dashoffset 1s linear; }
+.cuenta-atras b { font-size: 15px; font-variant-numeric: tabular-nums; }
+
 /* ── El recuadro de la cámara ── */
 
 .recuadro { position: relative; flex: none; border-radius: 11px; background: var(--pieza); overflow: hidden; transition: width 260ms var(--salida), height 260ms var(--salida); }
@@ -209,7 +239,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .dentro-panel { padding: 12px 14px 14px; }
 .panel header { display: flex; align-items: center; justify-content: space-between; }
 .panel h2 { font-size: 16px; font-weight: 640; }
-.panel h3 { margin: 12px 0 6px; font-size: 12.5px; font-weight: 500; color: var(--texto2); }
+.panel h3 { margin: 10px 0 5px; font-size: 12.5px; font-weight: 500; color: var(--texto2); }
 .panel header + h3 { margin-top: 6px; }
 .volver { display: grid; place-items: center; width: 34px; height: 34px; margin: -4px -6px -4px 0; border-radius: 10px; transition: background-color 140ms ease; }
 .volver svg { width: 18px; height: 18px; }
@@ -240,8 +270,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .linea { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
 .panel .linea h3 { margin: 0; }
 .linea .opciones { width: 130px; }
-.linea.ancha .opciones { width: 260px; }
+.pega { margin-top: 6px; font-size: 12.5px; color: var(--acento); }
 
+.suelto { display: flex; align-items: center; justify-content: center; gap: 7px; width: 260px; height: 38px; border-radius: 11px; background: var(--pieza); font-size: 13px; transition: background-color 140ms ease, transform 140ms var(--salida); }
+.suelto svg { width: 18px; height: 18px; }
+.suelto:hover { background: #262626; }
+.suelto:active { transform: scale(0.97); }
 .fichas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .fichas button { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; border-radius: 10px; background: var(--pieza); color: var(--texto2); font-size: 12.5px; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease, transform 140ms var(--salida); }
 .fichas i { flex: none; width: 9px; height: 9px; border-radius: 3px; background: #4a4a4a; transition: background-color 140ms ease, transform 260ms cubic-bezier(0.34, 1.7, 0.64, 1); }
@@ -256,6 +290,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .mas svg { width: 20px; height: 20px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .gotitas i, .datos, .ondas.suenan i { animation: none; }
+  .gotitas i, .voces i, .datos, .ondas.suenan i { animation: none !important; }
   .recuadro, .boton svg { transition: none; }
 }

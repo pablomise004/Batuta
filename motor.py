@@ -239,6 +239,10 @@ class Motor(threading.Thread):
     def encender(self, si):
         self._encendida.set() if si else self._encendida.clear()
 
+    @property
+    def encendido(self):
+        return self._encendida.is_set()
+
     def usar_raton(self, si):
         self._raton_activo = bool(si) and self._encendida.is_set()
         self._control.pausado = False

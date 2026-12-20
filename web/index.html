@@ -63,6 +63,47 @@
       <p id="grafica-texto" class="nota"></p>
     </section>
 
+    <section class="lectura" id="voz" aria-labelledby="voz-titulo">
+      <div class="titulo">
+        <h3 id="voz-titulo">Hablar con Batuta</h3>
+        <button id="voz-si" class="interruptor" role="switch" aria-checked="false" disabled>
+          <span class="carril"><span class="bola"></span></span>
+          Escuchar «Oye Windows»
+        </button>
+      </div>
+      <p id="voz-estado" role="status"></p>
+      <form id="voz-clave" autocomplete="off" hidden>
+        <label for="voz-caja">Clave de Groq</label>
+        <div class="caja">
+          <input id="voz-caja" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…">
+          <button class="boton">Guardar</button>
+          <a class="boton suave" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Sacar una gratis</a>
+        </div>
+        <p id="voz-clave-texto" role="status"></p>
+        <p class="nota">Windows la guarda cifrada en este ordenador, fuera de la carpeta del programa. Solo sale para hablar con Groq.</p>
+      </form>
+      <div id="voz-con-clave" hidden>
+        <div class="barra">
+          <button id="voz-alto" class="interruptor" role="switch" aria-checked="true">
+            <span class="carril"><span class="bola"></span></span>
+            Contestar en alto
+          </button>
+          <div class="grupo" role="radiogroup" aria-label="Su voz">
+            <button role="radio" data-voz="alvaro">Álvaro</button>
+            <button role="radio" data-voz="elvira">Elvira</button>
+            <button role="radio" data-voz="ximena">Ximena</button>
+          </div>
+        </div>
+        <ol id="voz-ultimas" aria-label="Últimas órdenes"></ol>
+        <p id="voz-quedan" class="nota"></p>
+        <div class="botones">
+          <button id="voz-cambiar" class="boton suave">Cambiar la clave</button>
+          <button id="voz-quitar" class="boton suave">Quitar la clave</button>
+        </div>
+      </div>
+      <p class="nota">Mientras no le llames, lo que oye el micrófono no sale de este ordenador ni se guarda. Al decir «Oye Windows», esa frase va a Groq para entenderla, y la respuesta a Microsoft para leerla en alto.</p>
+    </section>
+
     <div class="fallo">
       <button id="fallo" class="boton suave" disabled>Ha fallado algo</button>
       <p id="fallo-texto" role="status">Guarda el último minuto de tus gestos para poder corregirlo. Solo los puntos de la mano, ninguna imagen.</p>
@@ -161,6 +202,7 @@
 <script src="/web/leyenda.js"></script>
 <script src="/web/mano.js"></script>
 <script src="/web/visor.js"></script>
+<script src="/web/habla.js"></script>
 <script src="/web/grafica.js"></script>
 </body>
 </html>

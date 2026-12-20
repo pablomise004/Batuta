@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const BATUTA = "http://localhost:8777";
-const ANCHO = 600, ALTO = 780; // hueco de sobra para que la isla crezca dentro
+const ANCHO = 600, ALTO = 830; // hueco de sobra para que la isla crezca dentro
 const SIN_BATUTA = 6000; // si Batuta no contesta en este tiempo, la ventana se cierra
 
 // Instalada, esta ventana es la aplicación y arranca ella el motor. Si no, la abre batuta.py.
@@ -51,6 +51,7 @@ try { recuerdo = { ...recuerdo, ...JSON.parse(fs.readFileSync(RECUERDO, "utf8"))
 const CON_WINDOWS = "--con-windows";
 let oculta = recuerdo.oculta && process.argv.includes(CON_WINDOWS);
 let bandeja, escondiendo;
+let asomada = false; // te está escuchando o contestando
 let estado = { camara: "desconectada", raton: false };
 
 const recordar = (nuevo) => fs.writeFile(RECUERDO, JSON.stringify(Object.assign(recuerdo, nuevo)), () => {});
@@ -69,6 +70,7 @@ function ocultar() {
   if (!bandeja || oculta) return; // sin el icono no habría forma de volver
   oculta = true;
   ventana.webContents.send("oculta", true);
+  asomada = false;
   ventana.setIgnoreMouseEvents(true);
   encima = false;
   // Transparente, sin `hide()`: al volver a mostrarla, la ventana se comía todos los clics
@@ -76,6 +78,18 @@ function ocultar() {
   if (!recuerdo.avisado) bandeja.displayBalloon({ title: "Batuta sigue aquí", content: "Pulsa su icono, junto al reloj, para volver a ver la isla.", iconType: "none" });
   recordar({ oculta, avisado: true });
   pintarBandeja();
+}
+
+/** Al hablar con ella sale aunque esté oculta, y al acabar se vuelve a ir. */
+function asomar(si) {
+  if (asomada === si) return;
+  asomada = si;
+  if (!oculta || ventana.isDestroyed()) return;
+  clearTimeout(escondiendo);
+  if (si) return void ventana.setOpacity(1);
+  ventana.setIgnoreMouseEvents(true);
+  encima = false;
+  escondiendo = setTimeout(() => ventana.isDestroyed() || ventana.setOpacity(0), 260);
 }
 
 // Solo tiene sentido con la aplicación instalada: si no, arrancaría Electron a secas
@@ -172,7 +186,7 @@ function cambiarPantalla() {
 let medida = { ancho: 0, alto: 0 };
 let encima = false;
 function mirarCursor() {
-  if (oculta) return;
+  if (oculta && !asomada) return;
   const p = screen.getCursorScreenPoint();
   const v = ventana.getBounds();
   const dentro = Math.abs(p.x - (v.x + v.width / 2)) <= medida.ancho / 2 && p.y >= v.y && p.y <= v.y + medida.alto;
@@ -215,3 +229,5 @@ ipcMain.on("estado", (_, camara, raton) => {
 });
 ipcMain.on("otra-pantalla", cambiarPantalla);
 ipcMain.on("visor", () => shell.openExternal(BATUTA));
+ipcMain.on("clave", () => shell.openExternal(`${BATUTA}/#voz`));
+ipcMain.on("asomar", (_, si) => asomar(si === true));

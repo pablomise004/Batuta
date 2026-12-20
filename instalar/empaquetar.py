@@ -15,9 +15,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+import oido  # noqa: E402
 from musica import construir  # noqa: E402
 
-VERSION = "0.5.2"
+VERSION = "0.6.0"
 AQUI = Path(__file__).parent
 BATUTA = AQUI.parent
 SALIDA = AQUI / "salida"
@@ -78,6 +79,9 @@ def main():
     if not construir():
         sys.exit("No se ha podido compilar musica.exe")
     copiar(BATUTA / "musica", codigo / "musica", "*.cs", "*.bat")
+    if not oido.construir():
+        sys.exit("No se ha podido compilar oido.exe")
+    copiar(BATUTA / "oido", codigo / "oido", "*.cs", "*.bat")
     modo = py_compile.PycInvalidationMode.UNCHECKED_HASH
     for carpeta in (python / "Lib", codigo):
         compileall.compile_dir(carpeta, quiet=2, workers=0, invalidation_mode=modo, stripdir=str(APP))

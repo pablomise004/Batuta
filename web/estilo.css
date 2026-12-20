@@ -134,6 +134,25 @@ body.pausado #lienzo { filter: grayscale(1) brightness(0.55); }
 #grafica-leyenda b:empty { display: none; }
 #grafica-leyenda b { min-width: 3.4em; color: var(--texto); font-weight: 600; }
 
+/* La voz */
+#voz { scroll-margin-top: 14px; }
+#voz-estado { margin-top: 4px; color: var(--texto2); }
+#voz-clave, #voz-con-clave { margin-top: 12px; }
+#voz-clave label { font-size: 13px; color: var(--texto2); }
+#voz-clave .caja { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+#voz-caja { flex: 1 1 220px; min-width: 0; padding: 8px 12px; border: 0; border-radius: 8px; background: #101010; color: var(--texto); font: inherit; }
+#voz-caja::placeholder { color: #8a8a8a; }
+#voz-clave-texto { margin-top: 6px; color: var(--acento); }
+#voz-clave-texto:empty, #voz-ultimas:empty, #voz-quedan:empty { display: none; }
+#voz .barra { align-items: center; }
+#voz .grupo { background: var(--panel2); }
+#voz .botones { margin-top: 12px; }
+#voz-ultimas { display: grid; gap: 8px; margin-top: 12px; list-style: none; }
+#voz-ultimas li { display: grid; gap: 2px; padding: 10px 14px; border-radius: 10px; background: #101010; }
+#voz-ultimas p { display: flex; gap: 10px; overflow-wrap: anywhere; }
+#voz-ultimas b { flex: none; width: 68px; color: var(--texto2); font-weight: 500; }
+#voz-ultimas small { margin-left: auto; flex: none; color: var(--texto2); }
+
 /* Panel */
 aside { display: grid; border-radius: 12px; background: var(--panel); }
 aside > section { padding: 16px 18px; }

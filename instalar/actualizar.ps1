@@ -5,13 +5,20 @@ $batuta = Split-Path $PSScriptRoot -Parent
 $app = Join-Path $env:LOCALAPPDATA 'Programs\Batuta\resources'
 $codigo = Join-Path $app 'motor\codigo'
 if (-not (Test-Path $codigo)) { throw 'Batuta no esta instalada: abre antes instalar\salida\Instalar Batuta.exe' }
-# El ayudante de la musica no se puede cambiar mientras funciona: solo se toca si es distinto
-$musica = "$batuta\musica\musica.exe"
-if (-not (Test-Path $musica)) { & "$batuta\musica\construir.bat" }
-$puesta = "$codigo\musica\musica.exe"
-if (-not (Test-Path $puesta) -or (Get-FileHash $musica).Hash -ne (Get-FileHash $puesta).Hash) {
-  New-Item -ItemType Directory -Force "$codigo\musica" | Out-Null
-  try { Copy-Item $musica $puesta -Force } catch { throw 'Cierra Batuta y repite: ha cambiado una parte que esta en uso' }
+# Los ayudantes de la musica y del oido no se pueden cambiar mientras funcionan: solo se tocan si son distintos
+foreach ($cual in 'musica', 'oido') {
+  $nuevo = "$batuta\$cual\$cual.exe"
+  if (-not (Test-Path $nuevo)) { & "$batuta\$cual\construir.bat" }
+  $puesto = "$codigo\$cual\$cual.exe"
+  if (-not (Test-Path $puesto) -or (Get-FileHash $nuevo).Hash -ne (Get-FileHash $puesto).Hash) {
+    New-Item -ItemType Directory -Force "$codigo\$cual" | Out-Null
+    try { Copy-Item $nuevo $puesto -Force } catch { throw 'Cierra Batuta y repite: ha cambiado una parte que esta en uso' }
+  }
+}
+# Las librerias de la voz, que no estaban en las primeras versiones
+foreach ($libreria in 'edge_tts', 'tabulate', 'typing_extensions.py') {
+  $origen = "$batuta\.venv\Lib\site-packages\$libreria"
+  if (Test-Path $origen) { Copy-Item $origen "$app\motor\python\Lib\site-packages" -Recurse -Force }
 }
 Copy-Item "$batuta\*.py" $codigo -Exclude pruebas.py
 Copy-Item "$batuta\web\*" "$codigo\web" -Recurse -Force
