@@ -136,11 +136,18 @@ class Voz:
             que = {"que": "apagada"}
         elif self._fallo:
             que = {"que": self._fallo}
-        return {**que, "clave": bool(self._cerebro.clave), "gustos": self.gustos, "cupo": self._cupo(), "ultimas": list(self.ultimas)}
+        return {
+            **que,
+            "clave": bool(self._cerebro.claves),
+            "cuantas": len(self._cerebro.claves),
+            "gustos": self.gustos,
+            "cupo": self._cupo(),
+            "ultimas": list(self.ultimas),
+        }
 
     def _cupo(self):
-        """[{para, modelo, quedan, de, llenas_en, espera}] de los modelos que ya se han usado, en el orden en que se usan."""
-        quedan = self._cerebro.consultas.ahora()
+        """[{para, modelo, quedan, de, llenas_en, espera}] sumando todas las cuentas, en el orden en que se usan."""
+        quedan = self._cerebro.ahora_juntas()
         return [{"para": para, "modelo": m, **quedan[m]} for para, modelos in (("oír", OYEN), ("contestar", PIENSAN)) for m in modelos if m in quedan]
 
     def _poner(self, que, **datos):

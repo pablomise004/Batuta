@@ -73,14 +73,14 @@
       </div>
       <p id="voz-estado" role="status"></p>
       <form id="voz-clave" autocomplete="off" hidden>
-        <label for="voz-caja">Clave de Groq</label>
+        <label for="voz-caja">Clave de Groq (se suma a las que ya tengas)</label>
         <div class="caja">
           <input id="voz-caja" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…">
           <button class="boton">Guardar</button>
           <a class="boton suave" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Sacar una gratis</a>
         </div>
         <p id="voz-clave-texto" role="status"></p>
-        <p class="nota">Windows la guarda cifrada en este ordenador, fuera de la carpeta del programa. Solo sale para hablar con Groq.</p>
+        <p class="nota">Windows la guarda cifrada en este ordenador, fuera de la carpeta del programa. Solo sale para hablar con Groq. Cada clave nueva se añade a la lista.</p>
       </form>
       <div id="voz-con-clave" hidden>
         <div class="barra">
@@ -98,11 +98,12 @@
         <div id="voz-quedan" hidden>
           <h4>Consultas de Groq que quedan</h4>
           <ul id="voz-cupo" class="filas"></ul>
-          <p class="nota">Lo que dijo Groq la última vez. Cada orden gasta una de oírte y otra de contestar.</p>
+          <p class="nota">Lo que dijo Groq la última vez. Cada orden gasta una de oírte y otra de contestar. Si una cuenta se agota, pasa sola a la siguiente.</p>
         </div>
+        <p id="voz-cuantas" class="nota" hidden></p>
         <div class="botones">
-          <button id="voz-cambiar" class="boton suave">Cambiar la clave</button>
-          <button id="voz-quitar" class="boton suave">Quitar la clave</button>
+          <button id="voz-anadir" class="boton suave">Añadir otra clave</button>
+          <button id="voz-quitar" class="boton suave">Quitar todas las claves</button>
         </div>
       </div>
       <p class="nota">Mientras no le llames, lo que oye el micrófono no sale de este ordenador ni se guarda. Al decir «Oye Windows», esa frase va a Groq para entenderla, y la respuesta a Microsoft para leerla en alto.</p>

@@ -1,6 +1,6 @@
 "use strict";
 
-// La voz, en «Por dentro»: la clave de Groq, cómo contesta y qué ha pasado con las últimas órdenes.
+// La voz, en «Por dentro»: las claves de Groq, cómo contesta y qué ha pasado con las últimas órdenes.
 // Usa $ y mandar de visor.js, que le pasa lo que llega.
 
 const COMO_VA = {
@@ -26,7 +26,7 @@ function recibirVoz(v) {
   $("voz-si").disabled = !v.clave;
   $("voz-alto").setAttribute("aria-checked", v.gustos.alto);
   for (const b of document.querySelectorAll("[data-voz]")) b.setAttribute("aria-checked", b.dataset.voz === v.gustos.voz);
-  ponerClave(v.clave);
+  ponerClave(v.clave, v.cuantas ?? (v.clave ? 1 : 0));
   $("voz-cupo").replaceChildren(...v.cupo.map(consultas));
   $("voz-quedan").hidden = !v.cupo.length;
   $("voz-ultimas").replaceChildren(...v.ultimas.toReversed().map(paso));
@@ -65,9 +65,19 @@ function paso({ oido, hecho, respuesta, ms, movil }) {
   return li;
 }
 
-function ponerClave(hay) {
+function ponerClave(hay, cuantas = 0) {
   document.querySelector("#voz-clave").hidden = hay && !cambiandoClave;
   document.querySelector("#voz-con-clave").hidden = !hay || cambiandoClave;
+  const texto = $("voz-cuantas");
+  if (texto) {
+    texto.hidden = !hay || cambiandoClave || cuantas < 1;
+    texto.textContent =
+      cuantas > 1
+        ? `Tienes ${cuantas} cuentas de Groq. Si una se agota, pasa sola a la siguiente.`
+        : cuantas === 1
+          ? "Tienes 1 cuenta de Groq. Puedes añadir más."
+          : "";
+  }
 }
 
 $("voz-clave").addEventListener("submit", (ev) => {
@@ -78,21 +88,29 @@ $("voz-clave").addEventListener("submit", (ev) => {
   mandar({ clave: caja.value });
   caja.value = ""; // no se queda a la vista ni en la página
 });
+
 /** Batuta contesta si la clave vale: vacío es que sí. */
 function recibirClave(mal) {
   $("voz-clave-texto").textContent = mal;
   if (!mal) cambiandoClave = false;
 }
-$("voz-cambiar").onclick = () => { cambiandoClave = true; ponerClave(true); $("voz-caja").focus(); };
+
+$("voz-anadir").onclick = () => {
+  cambiandoClave = true;
+  ponerClave(true, 0);
+  $("voz-caja").focus();
+};
 $("voz-quitar").onclick = () => mandar({ clave: "" });
 $("voz-si").onclick = () => mandar({ gustos_voz: { si: $("voz-si").getAttribute("aria-checked") !== "true" } });
 $("voz-alto").onclick = () => mandar({ gustos_voz: { alto: $("voz-alto").getAttribute("aria-checked") !== "true" } });
 
 // Al elegir una voz, se oye
 let prueba = null;
-for (const b of document.querySelectorAll("[data-voz]")) b.onclick = () => {
-  mandar({ gustos_voz: { voz: b.dataset.voz }, probar: b.dataset.voz });
-};
+for (const b of document.querySelectorAll("[data-voz]"))
+  b.onclick = () => {
+    mandar({ gustos_voz: { voz: b.dataset.voz }, probar: b.dataset.voz });
+  };
+
 function recibirAudio(mp3) {
   prueba?.pause();
   prueba = new Audio(`data:audio/mpeg;base64,${mp3}`);
