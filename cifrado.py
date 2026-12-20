@@ -1,6 +1,6 @@
 """Las claves, cifradas por Windows: solo las puede abrir tu usuario en este ordenador.
 
-Nunca se escriben tal cual, ni se enseñan, ni salen en el registro de fallos.
+Nunca se escriben tal cual ni salen en el registro de fallos. Solo se enseñan en «Por dentro → Mis claves», si las pides.
 """
 
 import ctypes as c

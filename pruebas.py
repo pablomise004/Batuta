@@ -94,6 +94,17 @@ def sin_mover(ordenes):
     return [o for o in ordenes if o[0] not in ("mover", "rebobinar", "volver")]
 
 
+
+class CerebroDePrueba:
+    """Lo que Voz espera de un Cerebro para las claves: una cuenta, la de `consultas`, y la clave que diga la prueba."""
+
+    def poner_claves(self, claves, carpeta_consultas=None):
+        self.claves = list(claves) or ([self.clave] if self.clave else [])
+        self.por_cuenta = [self.consultas]
+
+    def ahora_juntas(self):
+        return self.consultas.ahora()
+
 class Posturas(unittest.TestCase):
     def test_posturas(self):
         todos = tuple(NUDILLOS)
@@ -1276,7 +1287,7 @@ class Hablar(unittest.TestCase):
 
             cerrar = start
 
-        class Cerebro:
+        class Cerebro(CerebroDePrueba):
             clave, consultas, dice = None, Consultas(), ""
 
             async def oir(self, _):
@@ -1465,7 +1476,7 @@ class DesdeElMovil(unittest.TestCase):
             async def send_json(self, mensaje):
                 self.avisos.append(mensaje)
 
-        class Cerebro:
+        class Cerebro(CerebroDePrueba):
             clave, consultas, respuesta, acciones, oyo = "gsk_x", Consultas(), "Madrid.", [], "¿Capital de España?"
 
             async def oir(self, _):

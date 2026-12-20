@@ -140,6 +140,8 @@ class Voz:
             **que,
             "clave": bool(self._cerebro.claves),
             "cuantas": len(self._cerebro.claves),
+            "finales": [c[-4:] for c in self._cerebro.claves],  # para reconocerlas en «Mis claves», sin enseñarlas
+            "gasto": [self._gasto(c) for c in self._cerebro.por_cuenta[: len(self._cerebro.claves)]],
             "gustos": self.gustos,
             "cupo": self._cupo(),
             "ultimas": list(self.ultimas),
@@ -149,6 +151,17 @@ class Voz:
         """[{para, modelo, quedan, de, llenas_en, espera}] sumando todas las cuentas, en el orden en que se usan."""
         quedan = self._cerebro.ahora_juntas()
         return [{"para": para, "modelo": m, **quedan[m]} for para, modelos in (("oír", OYEN), ("contestar", PIENSAN)) for m in modelos if m in quedan]
+
+    @staticmethod
+    def _gasto(cuenta):
+        """Lo que le queda a una cuenta, del modelo que se usa primero para oír y para contestar."""
+        ahora = cuenta.ahora()
+        salida = []
+        for para, modelos in (("oír", OYEN), ("contestar", PIENSAN)):
+            m = next((m for m in modelos if m in ahora), None)
+            if m:
+                salida.append({"para": para, "quedan": ahora[m]["quedan"], "de": ahora[m]["de"], "llenas_en": ahora[m]["llenas_en"]})
+        return salida
 
     def _poner(self, que, **datos):
         self._ahora = {"que": que, **datos}
@@ -187,6 +200,28 @@ class Voz:
         cifrado.guardar(self._fichero_clave, "\n".join(claves))
         self.elegir({"si": True})
         return None
+
+    def ver_clave(self, i):
+        """La clave entera, solo cuando la pides en «Mis claves»."""
+        claves = self._cerebro.claves
+        return claves[i] if isinstance(i, int) and 0 <= i < len(claves) else None
+
+    def quitar_una(self, i):
+        claves = list(self._cerebro.claves)
+        if not (isinstance(i, int) and 0 <= i < len(claves)):
+            return
+        del claves[i]
+        if not claves:
+            return self.quitar_clave()
+        cuentas = self._cerebro.por_cuenta
+        if i < len(cuentas):  # su cuenta se va con ella, y las de detrás corren un puesto
+            cuentas.pop(i)
+            for j, c in enumerate(cuentas):
+                c._fichero = self._datos / f"consultas-{j}.json"
+                c._guardar()
+            (self._datos / f"consultas-{len(cuentas)}.json").unlink(missing_ok=True)
+        self._cerebro.poner_claves(claves, self._datos)
+        cifrado.guardar(self._fichero_clave, "\n".join(claves))
 
     def quitar_clave(self):
         cifrado.borrar(self._fichero_clave)

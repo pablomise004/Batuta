@@ -52,7 +52,8 @@ function conectar() {
 
 async function recibir(datos) {
   if (typeof datos === "string") {
-    const { voz, clave, audio, movil, servidor } = JSON.parse(datos);
+    const { voz, clave, audio, movil, servidor, clave_vista } = JSON.parse(datos);
+    if (clave_vista) recibirClaveVista(clave_vista);
     if (voz) recibirVoz(voz);
     if (clave !== undefined) recibirClave(clave);
     if (movil) recibirMovil(movil);

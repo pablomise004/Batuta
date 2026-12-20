@@ -180,6 +180,10 @@ async def canal(peticion):
             if isinstance(orden.get("clave"), str):  # vacía: la quita
                 mal = await voz.poner_clave(orden["clave"]) if orden["clave"].strip() else voz.quitar_clave()
                 await ws.send_str(json.dumps({"clave": mal or ""}))
+            if isinstance(orden.get("ver_clave"), int):
+                await ws.send_str(json.dumps({"clave_vista": {"i": orden["ver_clave"], "texto": voz.ver_clave(orden["ver_clave"]) or ""}}))
+            if isinstance(orden.get("quitar_clave"), int):
+                voz.quitar_una(orden["quitar_clave"])
             if isinstance(orden.get("movil"), str):
                 await mandar_movil(ws, movil, orden)
             if orden.get("grabar") in ("empezar", "terminar", "borrar"):

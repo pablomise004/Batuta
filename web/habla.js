@@ -27,6 +27,7 @@ function recibirVoz(v) {
   $("voz-alto").setAttribute("aria-checked", v.gustos.alto);
   for (const b of document.querySelectorAll("[data-voz]")) b.setAttribute("aria-checked", b.dataset.voz === v.gustos.voz);
   ponerClave(v.clave, v.cuantas ?? (v.clave ? 1 : 0));
+  ponerMisClaves(v.finales ?? [], v.gasto ?? []);
   $("voz-cupo").replaceChildren(...v.cupo.map(consultas));
   $("voz-quedan").hidden = !v.cupo.length;
   $("voz-ultimas").replaceChildren(...v.ultimas.toReversed().map(paso));
@@ -115,4 +116,92 @@ function recibirAudio(mp3) {
   prueba?.pause();
   prueba = new Audio(`data:audio/mpeg;base64,${mp3}`);
   prueba.play().catch(() => {});
+}
+
+// «Mis claves»: tapadas salvo el final; la entera solo llega si la pides.
+let finalesAntes = "";
+function ponerMisClaves(finales, gasto) {
+  for (const [i, g] of gasto.entries()) ponerGasto(i, g);
+  if (finales.join() === finalesAntes) return;
+  finalesAntes = finales.join();
+  $("claves-ninguna").hidden = finales.length > 0;
+  $("claves-groq").replaceChildren(...finales.map((fin, i) => {
+    const li = document.createElement("li");
+    const texto = document.createElement("code");
+    texto.id = `clave-${i}`;
+    texto.textContent = `gsk_••••••••${fin}`;
+    const boton = (nombre, accion) => {
+      const b = document.createElement("button");
+      b.className = "boton suave";
+      b.textContent = nombre;
+      b.onclick = () => accion(b);
+      return b;
+    };
+    const ver = boton("Ver", (b) => {
+      if (texto.dataset.vista) {
+        delete texto.dataset.vista;
+        texto.textContent = `gsk_••••••••${fin}`;
+        b.textContent = "Ver";
+      } else mandar({ ver_clave: i });
+    });
+    const copiar = boton("Copiar", async (b) => {
+      pedirParaCopiar = i;
+      mandar({ ver_clave: i });
+    });
+    let seguro = false;
+    const quitar = boton("Quitar", (b) => {
+      if (!seguro) { seguro = true; b.textContent = "¿Seguro?"; setTimeout(() => { seguro = false; b.textContent = "Quitar"; }, 3000); return; }
+      mandar({ quitar_clave: i });
+    });
+    const arriba = document.createElement("div");
+    arriba.className = "arriba";
+    arriba.append(texto, ver, copiar, quitar);
+    const abajo = document.createElement("div");
+    abajo.className = "gasto";
+    abajo.id = `gasto-${i}`;
+    li.append(arriba, abajo);
+    return li;
+  }));
+  for (const [i, g] of gasto.entries()) ponerGasto(i, g);
+}
+
+const horas = (s) => (s >= 3600 ? `${Math.round(s / 3600)} h` : `${Math.max(1, Math.round(s / 60))} min`);
+function ponerGasto(i, g) {
+  const sitio = $(`gasto-${i}`);
+  if (!sitio) return;
+  if (!g.length) {
+    sitio.textContent = "Aún sin usar: Groq dirá cuántas quedan la primera vez.";
+    return;
+  }
+  sitio.replaceChildren(...g.map((d) => {
+    const fila = document.createElement("div");
+    fila.className = "uso";
+    const nombre = document.createElement("span");
+    nombre.textContent = d.para === "oír" ? "Oírte" : "Contestar";
+    const pista = document.createElement("span");
+    pista.className = "pista";
+    const relleno = document.createElement("span");
+    relleno.className = "relleno";
+    relleno.style.transform = `scaleX(${d.de ? d.quedan / d.de : 0})`;
+    pista.append(relleno);
+    const cuanto = document.createElement("span");
+    cuanto.className = "cuanto";
+    cuanto.textContent = `${d.quedan} de ${d.de}` + (d.quedan < d.de && d.llenas_en ? ` · llena en ${horas(d.llenas_en)}` : "");
+    fila.append(nombre, pista, cuanto);
+    return fila;
+  }));
+}
+let pedirParaCopiar = null;
+function recibirClaveVista({ i, texto }) {
+  if (!texto) return;
+  if (pedirParaCopiar === i) {
+    pedirParaCopiar = null;
+    navigator.clipboard.writeText(texto);
+    return;
+  }
+  const sitio = $(`clave-${i}`);
+  if (!sitio) return;
+  sitio.textContent = texto;
+  sitio.dataset.vista = "1";
+  sitio.nextSibling.textContent = "Ocultar";
 }

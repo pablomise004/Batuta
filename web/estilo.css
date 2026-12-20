@@ -253,3 +253,23 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 22px; border: 0; bo
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
+
+/* Mis claves: cada clave en su fila, el texto a la izquierda y los botones juntos a la derecha */
+#claves h4 { margin: 18px 0 8px; }
+#claves .titulo + h4 { margin-top: 10px; }
+#claves-groq { list-style: none; margin: 0; padding: 0; }
+#claves-groq { display: grid; gap: 8px; }
+#claves-groq .arriba { display: flex; align-items: center; gap: 8px; }
+#claves-groq .gasto { display: grid; gap: 6px; margin-top: 10px; padding-right: 6px; color: var(--texto2); font-size: 12.5px; }
+#claves-groq .uso { display: grid; grid-template-columns: 70px 1fr auto; align-items: center; gap: 12px; }
+#claves-groq .uso .pista { height: 6px; }
+#claves-groq .uso .relleno { display: block; --color: var(--indice); opacity: 1; transition: transform 300ms var(--salida); }
+#claves-groq .cuanto { color: var(--texto); font-variant-numeric: tabular-nums; }
+#claves-groq li {
+  padding: 10px 8px 12px 14px; border: 1px solid var(--borde); border-radius: 10px; background: var(--fondo);
+}
+#claves-groq code {
+  flex: 1; min-width: 0; margin-right: 8px; overflow-wrap: anywhere;
+  font: 13px/1.4 ui-monospace, Consolas, monospace; letter-spacing: 0.02em; color: var(--texto);
+}
+#claves-groq .boton { padding: 6px 12px; font-size: 13px; }
