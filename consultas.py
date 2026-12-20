@@ -72,7 +72,12 @@ class Consultas:
         """Lo que queda en este momento: pasada su hora, vuelven a estar todas."""
         t = time.time()
         return {
-            m: {"quedan": d["de"] if t >= d["llenas"] else d["quedan"], "de": d["de"], "llenas_en": round(max(0, d["llenas"] - t)), "espera": round(max(0, d["espera"] - t))}
+            m: {
+                "quedan": d["de"] if t >= d["llenas"] else d["quedan"],
+                "de": d["de"],
+                "llenas_en": round(max(0, d["llenas"] - t)),
+                "espera": round(max(0, d["espera"] - t)),
+            }
             for m, d in self.modelos.items()
         }  # fmt: skip
 

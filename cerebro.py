@@ -12,13 +12,28 @@ import ordenes
 from consultas import Consultas, dentro_de
 
 DIRECCION = "https://api.groq.com/openai/v1"
+
 # Cada modelo tiene su propio límite al día: si se acaba el de uno, sigue el siguiente
 OYEN = ("whisper-large-v3-turbo", "whisper-large-v3")
 PIENSAN = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
+
 # Solo nombres sueltos, para que los escriba bien. Con «Oye Windows» aquí, lo oiría donde no está
 NOMBRES = "Windows, Groq, Chrome, YouTube, Spotify, WhatsApp, Batuta."
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+MESES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
 
 ESQUEMA = {
     "type": "object",
@@ -50,14 +65,24 @@ class Fallo(Exception):
 
 def cuentas(quedan):
     """Para que sepa contestar si le preguntan cuántas consultas quedan."""
-    partes = [f"{sum(d['quedan'] for m, d in quedan.items() if m in modelos)} para {que}" for modelos, que in ((OYEN, "oír"), (PIENSAN, "contestar")) if any(m in quedan for m in modelos)]
-    return f"A la cuenta de Groq le quedan hoy, como poco, {' y '.join(partes)}. Cada orden gasta una de cada." if partes else "Aún no sabes cuántas consultas de Groq quedan hoy."
+    partes = [
+        f"{sum(d['quedan'] for m, d in quedan.items() if m in modelos)} para {que}"
+        for modelos, que in ((OYEN, "oír"), (PIENSAN, "contestar"))
+        if any(m in quedan for m in modelos)
+    ]
+    if not partes:
+        return "Aún no sabes cuántas consultas de Groq quedan hoy."
+    return (
+        f"A las cuentas de Groq les quedan hoy, como poco, {' y '.join(partes)}. "
+        "Cada orden gasta una de cada."
+    )
 
 
 def instrucciones(ahora, quedan={}):
     hora = f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month - 1]} de {ahora.year}, {ahora:%H:%M}"
     lista = "\n".join(f"- {que}: {para}" for que, para in ordenes.QUE_HACE.items())
     return f"""Eres Batuta, el asistente de voz de un ordenador con Windows 11. Es {hora}.
+
 Te llega lo que ha dicho la persona, pasado a texto: puede tener alguna palabra mal oída.
 
 «respuesta» se lee en voz alta: español de España, natural y directo, una o dos frases, sin listas, símbolos ni emojis.
@@ -88,15 +113,60 @@ class Cerebro:
     def __init__(self, consultas=None, direccion=DIRECCION):
         self._direccion = direccion
         self._sesion = None
-        self.clave = None
-        self.consultas = consultas or Consultas()
+        self.claves = []
+        self.cuenta = 0
+        self.clave = None  # la activa; se mantiene al cambiar de cuenta
+        if consultas is None:
+            self.por_cuenta = [Consultas()]
+        elif isinstance(consultas, Consultas):
+            self.por_cuenta = [consultas]
+        else:
+            self.por_cuenta = list(consultas)
+
+    @property
+    def consultas(self):
+        """Cupo de la cuenta activa (para el resto del programa)."""
+        return self.por_cuenta[self.cuenta]
+
+    def _activar(self, i):
+        self.cuenta = i
+        self.clave = self.claves[i] if 0 <= i < len(self.claves) else None
+
+    def poner_claves(self, claves, carpeta_consultas=None):
+        """Guarda la lista de claves y crea un Consultas por cuenta si hace falta."""
+        self.claves = [c.strip() for c in claves if c and c.strip()]
+        while len(self.por_cuenta) < max(len(self.claves), 1):
+            i = len(self.por_cuenta)
+            fichero = None
+            if carpeta_consultas is not None:
+                fichero = carpeta_consultas / f"consultas-{i}.json"
+            self.por_cuenta.append(Consultas(fichero))
+        self._activar(0 if self.claves else -1)
+
+    def ahora_juntas(self):
+        """Suma lo que queda en todas las cuentas, por modelo."""
+        juntas = {}
+        for c in self.por_cuenta:
+            for m, d in c.ahora().items():
+                if m not in juntas:
+                    juntas[m] = dict(d)
+                else:
+                    juntas[m]["quedan"] += d["quedan"]
+                    juntas[m]["de"] += d["de"]
+                    juntas[m]["llenas_en"] = min(juntas[m]["llenas_en"], d["llenas_en"])
+                    juntas[m]["espera"] = min(juntas[m]["espera"], d["espera"])
+        return juntas
 
     async def _pedir(self, camino, **cuerpo):
         if self._sesion is None:
             self._sesion = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=20, connect=6))
         metodo = self._sesion.post if cuerpo else self._sesion.get
         try:
-            async with metodo(self._direccion + camino, headers={"Authorization": f"Bearer {self.clave}"}, **cuerpo) as r:
+            async with metodo(
+                self._direccion + camino,
+                headers={"Authorization": f"Bearer {self.clave}"},
+                **cuerpo,
+            ) as r:
                 datos = await r.json(content_type=None)
                 return r.status, datos if isinstance(datos, dict) else {}, r.headers
         except asyncio.TimeoutError:
@@ -105,19 +175,37 @@ class Cerebro:
             raise Fallo("No llego a Groq. ¿Hay internet?") from None
 
     async def _con_alguno(self, modelos, camino, cuerpo):
-        """Prueba los modelos en orden, hasta que uno pueda."""
+        """Prueba cuentas y, en cada una, los modelos en orden."""
         estado = 429
-        for modelo in filter(self.consultas.puede, modelos):
-            estado, datos, cabeceras = await self._pedir(camino, **cuerpo(modelo))
-            self.consultas.apuntar(modelo, estado, cabeceras)
-            if estado == 200:
-                return datos
-            if estado == 401:
-                raise Fallo("Groq no acepta tu clave. Cámbiala en Por dentro.")
-            motivo = datos.get("error") if isinstance(datos.get("error"), dict) else {}
-            print(f"Groq, {modelo}: {estado} {str(motivo.get('message', ''))[:200]}", flush=True)  # va a registro.txt
+        if not self.claves:
+            raise Fallo("Falta la clave de Groq. Se pone en Por dentro.")
+
+        inicio = self.cuenta if 0 <= self.cuenta < len(self.claves) else 0
+        for vuelta in range(len(self.claves)):
+            i = (inicio + vuelta) % len(self.claves)
+            self._activar(i)
+            cupo = self.por_cuenta[i]
+
+            for modelo in filter(cupo.puede, modelos):
+                estado, datos, cabeceras = await self._pedir(camino, **cuerpo(modelo))
+                cupo.apuntar(modelo, estado, cabeceras)
+
+                if estado == 200:
+                    return datos
+                if estado == 401:
+                    # esta clave no vale: pasa a la siguiente cuenta
+                    break
+                motivo = datos.get("error") if isinstance(datos.get("error"), dict) else {}
+                print(
+                    f"Groq, cuenta {i + 1}, {modelo}: {estado} {str(motivo.get('message', ''))[:200]}",
+                    flush=True,
+                )
+
         if estado == 429:
-            raise Fallo(f"Se han acabado las consultas de Groq. Vuelven en {dentro_de(self.consultas.vuelven(modelos))}.")
+            espera = min(c.vuelven(modelos) for c in self.por_cuenta)
+            raise Fallo(f"Se han acabado las consultas de Groq. Vuelven en {dentro_de(espera)}.")
+        if estado == 401:
+            raise Fallo("Groq no acepta tu clave. Cámbiala en Por dentro.")
         raise Fallo("Groq no ha podido contestar. Prueba otra vez.")
 
     async def vale(self, clave):
@@ -138,7 +226,13 @@ class Cerebro:
         def cuerpo(modelo):
             f = aiohttp.FormData()
             f.add_field("file", audio, filename="frase.wav", content_type="audio/wav")
-            for campo, valor in {"model": modelo, "language": "es", "temperature": "0", "response_format": "json", "prompt": NOMBRES}.items():
+            for campo, valor in {
+                "model": modelo,
+                "language": "es",
+                "temperature": "0",
+                "response_format": "json",
+                "prompt": NOMBRES,
+            }.items():
                 f.add_field(campo, valor)
             return {"data": f}
 
@@ -147,7 +241,7 @@ class Cerebro:
 
     async def pensar(self, frase, antes=()):
         """`antes` son las últimas (frase, respuesta). Devuelve qué decir y la lista de acciones."""
-        mensajes = [{"role": "system", "content": instrucciones(datetime.now(), self.consultas.ahora())}]
+        mensajes = [{"role": "system", "content": instrucciones(datetime.now(), self.ahora_juntas())}]
         for suya, mia in antes:
             mensajes += [{"role": "user", "content": suya}, {"role": "assistant", "content": mia}]
         mensajes.append({"role": "user", "content": frase})
@@ -158,7 +252,10 @@ class Cerebro:
                 "messages": mensajes,
                 "temperature": 0.2,
                 "max_completion_tokens": 1200,
-                "response_format": {"type": "json_schema", "json_schema": {"name": "orden", "strict": True, "schema": ESQUEMA}},
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": "orden", "strict": True, "schema": ESQUEMA},
+                },
             }
             if "gpt-oss" in modelo:
                 pide["reasoning_effort"] = "low"

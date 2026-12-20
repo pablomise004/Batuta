@@ -97,8 +97,11 @@ class Voz:
         self._volumen = volumen
         self._fichero, self._fichero_clave = datos / "voz.json", datos / "claves.dat"
         self._crear_oido = oido
-        self._cerebro = cerebro or Cerebro(Consultas(datos / "consultas.json"))
-        self._cerebro.clave = cifrado.leer(self._fichero_clave)
+        self._datos = datos
+        self._cerebro = cerebro or Cerebro()
+        texto = cifrado.leer(self._fichero_clave) or ""
+        claves = [l.strip() for l in texto.splitlines() if l.strip()]
+        self._cerebro.poner_claves(claves, datos)
         self._ordenes = ordenes.Ordenes(motor, musica, self)
         self._sonido_hilo = ThreadPoolExecutor(1, "volumen")  # Windows quiere el volumen siempre desde el mismo hilo
         self._oido = self._sonido = self._charla = None
@@ -169,16 +172,20 @@ class Voz:
                 return "Groq dice que esa clave no vale."
         except Fallo as fallo:
             return str(fallo)
-        if clave != cifrado.leer(self._fichero_clave):
-            self._cerebro.consultas.olvidar()
-        cifrado.guardar(self._fichero_clave, clave)
+
+        claves = list(self._cerebro.claves)
+        if clave not in claves:
+            claves.append(clave)
+            self._cerebro.poner_claves(claves, self._datos)
+        cifrado.guardar(self._fichero_clave, "\n".join(claves))
         self.elegir({"si": True})
         return None
 
     def quitar_clave(self):
         cifrado.borrar(self._fichero_clave)
-        self._cerebro.clave = None
-        self._cerebro.consultas.olvidar()
+        self._cerebro.poner_claves([], self._datos)
+        for c in self._cerebro.por_cuenta:
+            c.olvidar()
         self.elegir({"si": False})
 
     def empezar(self):
