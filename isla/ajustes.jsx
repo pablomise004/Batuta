@@ -77,7 +77,7 @@ const CONTESTA = [{ id: true, texto: "En alto" }, { id: false, texto: "Escrito" 
 const NO_OYE = { sin_micro: "No oigo ningún micrófono", sin_idioma: "A Windows le falta el reconocimiento de voz en español" };
 const TAMANOS = [{ id: "chico", texto: "Pequeño" }, { id: "grande", texto: "Grande" }];
 
-export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, mano, ajustar, arranque, arrancar, voz, clave, gustosVoz, gustarVoz, ponerClave }) {
+export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, mano, ajustar, arranque, arrancar, voz, clave, gustosVoz, gustarVoz, ponerClave, alMovil }) {
   // Salir pide un segundo clic, para no cerrarla sin querer
   const [seguro, preguntar] = useState(0);
   useEffect(() => {
@@ -130,6 +130,7 @@ export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibuj
       )}
       <div className="mas">
         <button onClick={porDentro}><Dibujo de="ojo" />Por dentro</button>
+        <button onClick={alMovil}><Dibujo de="telefono" />Móvil</button>
         {pantallas > 1 && <button onClick={otraPantalla}><Dibujo de="pantallas" />Otra pantalla</button>}
         <button onClick={pedirSalir} className={seguro ? "seguro" : ""}><Dibujo de="salir" />{seguro ? "¿Salir?" : "Salir"}</button>
       </div>

@@ -134,6 +134,30 @@ body.pausado #lienzo { filter: grayscale(1) brightness(0.55); }
 #grafica-leyenda b:empty { display: none; }
 #grafica-leyenda b { min-width: 3.4em; color: var(--texto); font-weight: 600; }
 
+/* El móvil */
+#movil { scroll-margin-top: 14px; }
+#movil-estado { margin-top: 4px; color: var(--texto2); }
+#movil-servidor, #movil-con-servidor { margin-top: 12px; }
+#movil .caja { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+#movil label { flex: 1 1 200px; display: grid; gap: 4px; color: var(--texto2); font-size: 13px; }
+#movil input { min-width: 0; padding: 8px 12px; border: 0; border-radius: 8px; background: #101010; color: var(--texto); font: inherit; font-size: 15px; }
+#movil input::placeholder { color: #8a8a8a; }
+#movil-mal { margin-top: 8px; color: var(--acento); }
+#movil-mal:empty, #movil-lista:empty { display: none; }
+#movil-lista { display: grid; gap: 8px; margin-bottom: 12px; list-style: none; }
+#movil-lista li { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 10px; background: #101010; }
+#movil-lista i { flex: none; width: 10px; height: 18px; border-radius: 3px; background: #4a4a4a; transition: background 200ms; }
+#movil-lista .si i { background: var(--indice); }
+#movil-lista p { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+#movil-lista b { font-weight: 600; }
+#movil-lista small { color: var(--texto2); }
+#movil-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 16px; border-radius: 12px; background: #101010; }
+#movil-dibujo { flex: none; width: 212px; padding: 14px; border-radius: 10px; background: #f4f4f4; }
+#movil-dibujo svg { display: block; width: 100%; height: auto; }
+#movil-qr > div:last-child { flex: 1 1 220px; }
+#movil .botones { margin-top: 12px; }
+#movil-otro { padding: 0 4px; color: var(--texto); text-decoration: underline; text-underline-offset: 3px; }
+
 /* La voz */
 #voz { scroll-margin-top: 14px; }
 #voz-estado { margin-top: 4px; color: var(--texto2); }

@@ -293,3 +293,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   .gotitas i, .voces i, .datos, .ondas.suenan i { animation: none !important; }
   .recuadro, .boton svg { transition: none; }
 }
+
+/* Un móvil conectado: siempre a la vista, porque puede mandar */
+.telefono { flex: none; display: grid; width: 18px; height: 18px; color: var(--indice); }
+.telefono svg { width: 100%; height: 100%; }

@@ -125,7 +125,9 @@ class Voz:
     @property
     def estado(self):
         que = self._ahora
-        if not self._cerebro.clave:
+        if que["que"] == "cuenta":
+            pass  # se puede apagar desde el móvil aunque aquí no se use la voz, y hay que poder pararlo
+        elif not self._cerebro.clave:
             que = {"que": "sin_clave"}
         elif not self.gustos["si"]:
             que = {"que": "apagada"}
@@ -358,15 +360,16 @@ class Voz:
             s.novedad.clear()
             await asyncio.wait_for(s.novedad.wait(), 5)
 
-    async def _cumplir(self, respuesta, acciones, hecho):
+    async def _cumplir(self, respuesta, acciones, hecho, preguntar=None):
         """Hace las acciones en orden. Devuelve qué contestar y si merece la pena decirlo en alto."""
+        preguntar = preguntar or self._preguntar
         for accion in acciones:
             try:
                 hecho.append(await asyncio.to_thread(self._ordenes.hacer, accion))
             except ordenes.NoPuedo as fallo:
                 return str(fallo), True
             except ordenes.ConPermiso as permiso:
-                if not await self._preguntar(permiso):
+                if not await preguntar(permiso):
                     return "Vale, no hago nada.", False
                 hecho.append(await asyncio.to_thread(permiso.hacer))
                 return "Hecho.", False
@@ -421,16 +424,68 @@ class Voz:
             return si
         avisa = asyncio.create_task(self._hablar(f"{permiso.aviso} {permiso.espera} segundos."))
         try:
-            for quedan in range(permiso.espera, 0, -1):
-                self._poner("cuenta", texto=permiso.aviso, quedan=quedan, de=permiso.espera)
-                try:
-                    await asyncio.wait_for(self._boton.get(), 1)
-                    return False  # cualquier botón, o un «no», lo para
-                except asyncio.TimeoutError:
-                    pass
-            return True
+            return await self._contar(permiso)
         finally:
             avisa.cancel()
+
+    async def _contar(self, permiso):
+        """Los segundos para arrepentirse. Falso si alguien lo ha parado."""
+        for quedan in range(permiso.espera, 0, -1):
+            self._poner("cuenta", texto=permiso.aviso, quedan=quedan, de=permiso.espera)
+            try:
+                await asyncio.wait_for(self._boton.get(), 1)
+                return False  # cualquier botón, o un «no», lo para
+            except asyncio.TimeoutError:
+                pass
+        return True
+
+    # ── Desde el móvil ──
+
+    async def encargo(self, dicho, antes, preguntar, al_oir):
+        """Una orden del móvil: `dicho` es texto, sonido o una acción ya elegida con un botón.
+
+        Devuelve (qué pedía, qué contestar, si merece la pena oírlo, qué ha hecho). Son las mismas acciones y las
+        mismas preguntas que hablando aquí: lo único distinto es a quién se le pregunta.
+        """
+        if isinstance(dicho, dict):
+            hecho = []
+            respuesta, _ = await self._cumplir("", [dicho], hecho, preguntar)
+            return "", respuesta, False, hecho
+        if not self._cerebro.clave:
+            raise Fallo("Falta la clave de Groq. Se pone en el ordenador, en Por dentro.")
+        t = time.monotonic()
+        pide = await self._cerebro.oir(dicho) if isinstance(dicho, bytes) else dicho
+        paso = {"oido": pide, "hecho": [], "ms": [round((time.monotonic() - t) * 1000)], "movil": True}
+        if not pide:
+            raise Fallo("No te he oído.")
+        await al_oir(pide)
+        try:
+            t = time.monotonic()
+            respuesta, acciones = await self._cerebro.pensar(pide, antes)
+            paso["ms"].append(round((time.monotonic() - t) * 1000))
+            respuesta, en_alto = await self._cumplir(respuesta, acciones, paso["hecho"], preguntar)
+        except Fallo as fallo:
+            self.ultimas.append({**paso, "respuesta": str(fallo)})
+            raise
+        self.ultimas.append({**paso, "respuesta": respuesta})
+        return pide, respuesta, en_alto, paso["hecho"]
+
+    async def contar_para_movil(self, permiso, al_contar):
+        """La cuenta atrás se ve en los dos sitios, y se para desde cualquiera."""
+        if self._charla is not None:
+            self._charla.cancel()
+            await asyncio.gather(self._charla, return_exceptions=True)
+        while not self._boton.empty():
+            self._boton.get_nowait()
+        await al_contar(permiso.espera)
+        try:
+            return await self._contar(permiso)
+        finally:
+            self._poner("espera")
+
+    def parar_cuenta(self):
+        if self._ahora["que"] == "cuenta":
+            self._boton.put_nowait(False)
 
     async def _si_hablado(self, di, pregunta):
         await asyncio.sleep(0.25)  # el eco de su propia voz

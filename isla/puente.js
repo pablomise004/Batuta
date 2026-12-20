@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("ventana", {
   alCambiarArranque: (aviso) => ipcRenderer.on("arranque", (_, si) => aviso(si)),
   visor: () => ipcRenderer.send("visor"),
   clave: () => ipcRenderer.send("clave"),
+  telefono: () => ipcRenderer.send("telefono"),
   asomar: (si) => ipcRenderer.send("asomar", si),
   alSaludar: (aviso) => ipcRenderer.on("saludo", aviso),
   alMudarse: (aviso) => ipcRenderer.on("mudanza", (_, llega) => aviso(llega)),

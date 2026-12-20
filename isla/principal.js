@@ -230,4 +230,5 @@ ipcMain.on("estado", (_, camara, raton) => {
 ipcMain.on("otra-pantalla", cambiarPantalla);
 ipcMain.on("visor", () => shell.openExternal(BATUTA));
 ipcMain.on("clave", () => shell.openExternal(`${BATUTA}/#voz`));
+ipcMain.on("telefono", () => shell.openExternal(`${BATUTA}/#movil`));
 ipcMain.on("asomar", (_, si) => asomar(si === true));

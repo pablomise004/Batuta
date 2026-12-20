@@ -8,7 +8,7 @@ import { Recuadro } from "./vista.jsx";
 import { Habla, hablando, useAltavoz } from "./voz.jsx";
 
 // Fuera de la ventana de Electron (en un navegador, para probar) no hay a quién avisar
-const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), clave: () => window.open("/#voz"), asomar() {}, alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
+const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), clave: () => window.open("/#voz"), telefono: () => window.open("/#movil"), asomar() {}, alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
 
 // ── Dibujos ──
 
@@ -35,6 +35,7 @@ const TRAZOS = {
   ocultar: <path d="M4 19.500h16M12 4v10.500M7.500 10.500l4.500 4.500 4.500-4.500" />,
   micro: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" /></>,
   salir: <path d="M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0" />,
+  telefono: <path d="M8.500 3h7A1.500 1.500 0 0 1 17 4.500v15a1.500 1.500 0 0 1-1.500 1.500h-7A1.500 1.500 0 0 1 7 19.500v-15A1.500 1.500 0 0 1 8.500 3zM11 17.800h2" />,
   musica: <path d="M9 17.5V6l9-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM18 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" />,
 };
 // La batuta es la del icono de la aplicación (la hace instalar/icono.py)
@@ -97,6 +98,7 @@ function useBatuta() {
   const [estado, poner] = useState({ camara: "desconectada" });
   const [musica, sonar] = useState({ hay: false });
   const [voz, hablar] = useState({ que: "apagada" });
+  const [telefono, ponerTelefono] = useState(null); // el nombre del móvil que está conectado
   const [audio, decir] = useState(null);
   const canal = useRef(null);
   const foto = useRef(null);
@@ -113,6 +115,7 @@ function useBatuta() {
           const llega = JSON.parse(data);
           if (llega.musica) sonar({ ...llega.musica, desde: performance.now() });
           if (llega.voz) hablar(llega.voz);
+          if (llega.movil) ponerTelefono(llega.movil.moviles.find((m) => m.conectado)?.nombre ?? null);
           if (llega.audio) decir({ mp3: llega.audio });
           return;
         }
@@ -141,7 +144,7 @@ function useBatuta() {
   }, []);
   const mandar = useCallback((orden) => canal.current?.readyState === WebSocket.OPEN && canal.current.send(JSON.stringify(orden)), []);
   useAltavoz(audio, voz.que, mandar);
-  return [estado, mandar, foto, musica, voz];
+  return [estado, mandar, foto, musica, voz, telefono];
 }
 
 /** La vista de ahora. Las situaciones pasajeras esperan un poco, y los clics se quedan un momento. */
@@ -225,7 +228,7 @@ const Ruedecita = ({ nivel }) => (
 // ── La isla ──
 
 function Isla() {
-  const [e, mandar, foto, sonido, voz] = useBatuta();
+  const [e, mandar, foto, sonido, voz, telefono] = useBatuta();
   const [vista, clic, sabido] = useVista(e);
   const [gustos, cambiar] = useGustos();
   const hayMano = useHayMano(e);
@@ -361,6 +364,9 @@ function Isla() {
     </AnimatePresence>
   );
 
+  // Siempre a la vista: si alguien puede mandar desde fuera, se tiene que saber
+  const conectado = telefono && <span className="telefono" role="img" aria-label={`Conectado: ${telefono}`} title={`Conectado: ${telefono}`}><Dibujo de="telefono" /></span>;
+
   return (
     <motion.div className={`todo ${mudando ? "mudando" : ""}`} style={{ scale: aplasta }}>
       <Fondo {...{ ancho, alto, caida, medida, abierto, panel, clic, encima, tono, mini }} cuantas={cuantos}
@@ -383,6 +389,7 @@ function Isla() {
               </AnimatePresence>
               {vista.icono === "volumen" && e.volumen != null && <b className="cuanto">{e.volumen} %</b>}
               {musica.hay && <><Caratula m={musica} tam={20} /><Ondas suena={musica.suena} /></>}
+              {conectado}
             </motion.div>
           ) : <motion.div key="entera" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: quieto ? 0 : 0.05 }}>
           {(encendida || !musica.hay || vista !== ESTADOS.apagada) && <div className="fila">
@@ -404,8 +411,9 @@ function Isla() {
             {encendida && e.aviso.codigo === "scroll" && <Palanca donde={e.scroll.palanca} va={!!e.scroll.velocidad} />}
             {encendida && e.aviso.codigo === "volumen" && e.volumen != null && <Ruedecita nivel={e.volumen} />}
             {encendida && musica.hay && abierto !== "botones" && <div className="al-lado"><Caratula m={musica} tam={44} /><Ondas suena={musica.suena} /></div>}
+            {conectado}
           </div>}
-          {musica.hay && !encendida && abierto !== "botones" && <div className="fila sonando"><Caratula m={musica} tam={48} /><Cancion m={musica} /><Ondas suena={musica.suena} /></div>}
+          {musica.hay && !encendida && abierto !== "botones" && <div className="fila sonando"><Caratula m={musica} tam={48} /><Cancion m={musica} /><Ondas suena={musica.suena} />{conectado}</div>}
           {musica.hay && abierto === "botones" && <Tarjeta m={musica} pedir={pedir} />}
           {encendida && gustos.datos.length > 0 && <Datos e={e} cuales={gustos.datos} />}
           </motion.div>}
@@ -429,7 +437,7 @@ function Isla() {
             initial={{ opacity: 0, y: quieto ? 0 : -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.24, delay: quieto ? 0 : 0.16, ease: SALIDA }}>
             <div className="dentro-panel" ref={dentroPanel}>
-              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} voz={voz.que} clave={!!voz.clave} gustosVoz={voz.gustos} gustarVoz={gustarVoz} ponerClave={ventana.clave} />
+              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} voz={voz.que} clave={!!voz.clave} gustosVoz={voz.gustos} gustarVoz={gustarVoz} ponerClave={ventana.clave} alMovil={ventana.telefono} />
             </div>
           </motion.section>
         )}

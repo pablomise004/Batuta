@@ -49,7 +49,7 @@ function consultas({ para, modelo, quedan, de, llenas_en, espera }) {
 }
 
 /** Una orden, paso a paso: lo que oyó, lo que hizo y lo que contestó. */
-function paso({ oido, hecho, respuesta, ms }) {
+function paso({ oido, hecho, respuesta, ms, movil }) {
   const li = document.createElement("li");
   const linea = (nombre, texto, tarda) => {
     const p = document.createElement("p");
@@ -59,7 +59,7 @@ function paso({ oido, hecho, respuesta, ms }) {
     if (tarda !== undefined) p.append(Object.assign(document.createElement("small"), { textContent: `${tarda} ms` }));
     li.append(p);
   };
-  linea("Oí", oido || "nada", ms[0]);
+  linea(movil ? "Móvil" : "Oí", oido || "nada", ms[0]);
   if (hecho.length) linea("Hice", hecho.join(", "));
   linea("Contesté", respuesta, ms[1]);
   return li;

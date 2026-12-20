@@ -108,6 +108,39 @@
       <p class="nota">Mientras no le llames, lo que oye el micrófono no sale de este ordenador ni se guarda. Al decir «Oye Windows», esa frase va a Groq para entenderla, y la respuesta a Microsoft para leerla en alto.</p>
     </section>
 
+    <section class="lectura" id="movil" aria-labelledby="movil-titulo">
+      <h3 id="movil-titulo">Batuta en el móvil</h3>
+      <p id="movil-estado" role="status"></p>
+      <form id="movil-servidor" autocomplete="off" hidden>
+        <div class="caja">
+          <label>Dirección del servidor<input id="movil-direccion" autocomplete="off" spellcheck="false" placeholder="batuta.duckdns.org"></label>
+          <label>Clave de alta<input id="movil-alta" type="password" autocomplete="off" spellcheck="false" placeholder="La que pusiste en Coolify"></label>
+          <button class="boton">Conectar</button>
+        </div>
+        <p id="movil-mal" role="status"></p>
+        <p class="nota">La clave de alta se pide solo esta vez. Después, este ordenador entra con la suya, que Windows guarda cifrada.</p>
+      </form>
+      <div id="movil-con-servidor" hidden>
+        <ul id="movil-lista" aria-label="Móviles que pueden mandar"></ul>
+        <div id="movil-qr" hidden>
+          <div id="movil-dibujo"></div>
+          <div>
+            <p><b>Abre Batuta en el móvil y enfoca este código.</b></p>
+            <p id="movil-quedan" class="nota"></p>
+            <div class="botones">
+              <button id="movil-copiar" class="boton suave">Copiar el código</button>
+              <button id="movil-dejarlo" class="boton suave">Dejarlo</button>
+            </div>
+          </div>
+        </div>
+        <div class="botones">
+          <button id="movil-nuevo" class="boton">Añadir un móvil</button>
+        </div>
+        <p class="nota">Servidor: <span id="movil-sitio"></span> <button id="movil-otro">Dejar de usarlo</button></p>
+      </div>
+      <p class="nota">Lo que se dicen va cifrado de uno a otro: ni tu servidor puede leerlo. Para apagar, cerrar programas o ver la pantalla, el móvil pide la huella.</p>
+    </section>
+
     <div class="fallo">
       <button id="fallo" class="boton suave" disabled>Ha fallado algo</button>
       <p id="fallo-texto" role="status">Guarda el último minuto de tus gestos para poder corregirlo. Solo los puntos de la mano, ninguna imagen.</p>
@@ -207,6 +240,7 @@
 <script src="/web/mano.js"></script>
 <script src="/web/visor.js"></script>
 <script src="/web/habla.js"></script>
+<script src="/web/telefono.js"></script>
 <script src="/web/grafica.js"></script>
 </body>
 </html>

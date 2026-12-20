@@ -6,14 +6,21 @@ import io
 import tempfile
 import types
 import unittest
-from unittest.mock import patch
+from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import cifrado
+import movil
 import ordenes
+import tunel
 from aviso import explicar
 from consultas import Consultas, dentro_de, segundos
 from cara import Cara
@@ -1360,6 +1367,303 @@ class Hablar(unittest.TestCase):
 
     def test_se_puede_parar_en_la_cuenta_atras(self):
         self.assertFalse(self.preguntar("Sí, apágalo.", espera=10))
+
+
+class MovilDeMentira:
+    """La punta del móvil, escrita aparte para comprobar que las dos se entienden. Igual que en Kotlin."""
+
+    def __init__(self, id_pc):
+        self.yo, self.dedo, self.id_pc = tunel.Identidad(), tunel.Identidad(), id_pc
+        self.id = self.yo.id
+        self.va = self.llega = 0
+
+    def hola(self):
+        self.suelta = ec.generate_private_key(tunel.CURVA)
+        self.punto = self.suelta.public_key().public_bytes(*tunel.PUNTO)
+        return b"\x01" + self.punto
+
+    def contestar(self, datos):
+        suyo, largo = datos[1:66], int.from_bytes(datos[66:68], "big")
+        clave, firma = datos[68 : 68 + largo], datos[68 + largo :]
+        self.guion = b"batuta-tunel-1" + self.id + self.id_pc + self.punto + suyo
+        assert sha256(clave).digest() == self.id_pc and tunel.firmado(clave, self.guion + b"pc", firma), "no es el ordenador del código"
+        comun = self.suelta.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(tunel.CURVA, suyo))
+        k = HKDF(hashes.SHA256(), 64, salt=sha256(self.guion).digest(), info=b"batuta").derive(comun)
+        self.mio, self.suyo = AESGCM(k[:32]), AESGCM(k[32:])
+        return b"\x03" + len(self.yo.publica).to_bytes(2, "big") + self.yo.publica + self.yo.firmar(self.guion + b"movil")
+
+    def sobre(self, mensaje, adjunto=b""):
+        self.va += 1
+        return b"\x09" + self.va.to_bytes(8, "big") + self.mio.encrypt(self.va.to_bytes(12, "big"), tunel.juntar(mensaje, adjunto), None)
+
+    def abrir(self, datos):
+        return tunel.separar(self.suyo.decrypt(bytes(4) + datos[1:9], datos[9:], None))
+
+    def prueba(self, secreto, **cambia):
+        huella = self.dedo.publica
+        sello = tunel.sello(secreto, self.guion, huella)
+        return {"t": "emparejar", "nombre": "Mi <b>móvil</b>", "huella": base64.b64encode(huella).decode(), "prueba": base64.b64encode(sello).decode(), **cambia}
+
+
+class ElTunel(unittest.TestCase):
+    def unir(self):
+        pc = tunel.Identidad()
+        movil = MovilDeMentira(pc.id)
+        punta = tunel.Tunel(pc, movil.yo.id)
+        punta.saludo(movil.contestar(punta.saludo(movil.hola())))
+        return pc, movil, punta
+
+    def test_se_entienden(self):
+        _, movil, punta = self.unir()
+        self.assertEqual(punta.abrir_sobre(movil.sobre({"a": "ñ"}, b"123")), ({"a": "ñ"}, b"123"))
+        self.assertEqual(movil.abrir(punta.cerrar_sobre({"b": 1}, b"\x00")), ({"b": 1}, b"\x00"))
+        self.assertEqual(punta.clave, movil.yo.publica)
+
+    def test_no_vale_repetir_ni_cambiar_un_sobre(self):
+        _, movil, punta = self.unir()
+        uno = movil.sobre({"t": "orden"})
+        punta.abrir_sobre(uno)
+        dos = bytearray(movil.sobre({"t": "orden"}))
+        dos[-1] ^= 1
+        for malo in (uno, bytes(dos), b"\x09", b"", b"\x09" + bytes(40)):
+            with self.assertRaises(tunel.Roto):
+                punta.abrir_sobre(malo)
+
+    def test_el_servidor_no_puede_ponerse_en_medio(self):
+        pc, espia = tunel.Identidad(), tunel.Identidad()
+        movil = MovilDeMentira(pc.id)
+        falso = tunel.Tunel(espia, movil.yo.id)  # contesta el servidor, haciéndose pasar por el ordenador
+        with self.assertRaises(AssertionError):
+            movil.contestar(falso.saludo(movil.hola()))
+        # y al revés: se hace pasar por un móvil que no es
+        intruso = MovilDeMentira(pc.id)
+        intruso.id = movil.yo.id
+        punta = tunel.Tunel(pc, movil.yo.id)
+        hola = punta.saludo(intruso.hola())
+        with self.assertRaises(tunel.Roto):
+            punta.saludo(intruso.contestar(hola))
+        with self.assertRaises(tunel.Roto):  # sin presentarse tampoco
+            punta.abrir_sobre(b"\x09" + bytes(60))
+
+    def test_puntos_raros_no_lo_tumban(self):
+        for raro in (b"", b"\x04" + bytes(64), bytes(65), b"\x02" + bytes(32)):
+            with self.assertRaises(tunel.Roto):
+                tunel.Tunel(tunel.Identidad(), bytes(32)).saludo(b"\x01" + raro)
+
+
+class DesdeElMovil(unittest.TestCase):
+    """Movil de verdad, sin servidor: lo que mandaría a la red se queda en una lista."""
+
+    def con_movil(self, prueba):
+        class Red:
+            def __init__(self):
+                self.salen, self.avisos = [], []
+
+            async def send_bytes(self, datos):
+                self.salen.append(datos)
+
+            async def send_json(self, mensaje):
+                self.avisos.append(mensaje)
+
+        class Cerebro:
+            clave, consultas, respuesta, acciones, oyo = "gsk_x", Consultas(), "Madrid.", [], "¿Capital de España?"
+
+            async def oir(self, _):
+                return self.oyo
+
+            async def pensar(self, pide, antes):
+                self.pide, self.antes = pide, antes
+                return self.respuesta, self.acciones
+
+            async def cerrar(self):
+                pass
+
+        async def todo():
+            with tempfile.TemporaryDirectory() as d, patch.object(ordenes.Ordenes, "programas", return_value={}), patch.object(movil.pantalla, "bloqueada", return_value=False):
+                m = MandosDeMentira()
+                m.ahora = lambda: {"hay": True, "titulo": "Canción", "caratula": "data:image/jpeg;base64,QUJD"}
+                m.empezar = lambda: None
+                voz = Voz(lambda: None, m, m, m, Path(d), Cerebro(), None)
+                voz._cerebro.clave = "gsk_x"
+                self.mandos, self.datos = m, Path(d)
+                t = movil.Movil(lambda: None, voz, m, m, Path(d))
+                t._ws, t._servidor = Red(), "https://x.org"
+                await prueba(t)
+                for c in list(t._charlas):
+                    t._colgar(c)
+                await voz.cerrar()
+
+        asyncio.run(todo())
+
+    async def saludar(self, t, aparato):
+        await t._sobre(aparato.yo.id, aparato.hola())
+        await t._sobre(aparato.yo.id, aparato.contestar(t._ws.salen.pop()[32:]))
+
+    async def emparejado(self, t):
+        await t.emparejar()
+        aparato = MovilDeMentira(t._yo.id)
+        await self.saludar(t, aparato)
+        await t._sobre(aparato.yo.id, aparato.sobre(aparato.prueba(t._qr["secreto"])))
+        self.llegan(t, aparato)
+        return aparato
+
+    @staticmethod
+    def llegan(t, aparato):
+        sale = [aparato.abrir(s[32:]) for s in t._ws.salen]
+        t._ws.salen.clear()
+        return sale
+
+    async def pedir(self, t, aparato, mensaje, adjunto=b"", espera=0.1):
+        await t._sobre(aparato.yo.id, aparato.sobre({"n": 1, **mensaje}, adjunto))
+        await asyncio.sleep(espera)
+        return self.llegan(t, aparato)
+
+    def test_se_empareja_con_el_codigo_y_se_acuerda(self):
+        async def prueba(t):
+            await t.emparejar()
+            aparato = MovilDeMentira(t._yo.id)
+            await self.saludar(t, aparato)
+            await t._sobre(aparato.yo.id, aparato.sobre(aparato.prueba(t._qr["secreto"])))
+            llega = self.llegan(t, aparato)
+            self.assertEqual([m["t"] for m, _ in llega], ["emparejado", "estado", "musica"])
+            self.assertEqual(llega[2][1], b"ABC")
+            self.assertEqual(t.estado["moviles"][0]["nombre"], "Mi bmóvilb")
+            self.assertIsNone(t.estado["qr"])  # cada código vale una vez
+            self.assertNotIn(b"clave", (self.datos / "movil.dat").read_bytes())
+            otra_vez = movil.Movil(lambda: None, t._voz, t._motor, t._musica, self.datos)
+            self.assertEqual((otra_vez._yo.id, list(otra_vez._moviles)), (t._yo.id, [aparato.yo.id]))
+
+        self.con_movil(prueba)
+
+    def test_sin_ver_el_codigo_no_hay_manera(self):
+        async def prueba(t):
+            for secreto, cambia in ((bytes(16), {}), (None, {"prueba": ""}), (None, {"huella": base64.b64encode(b"otra").decode()}), (None, {"t": "orden", "texto": "apaga"})):
+                await t.emparejar()
+                aparato = MovilDeMentira(t._yo.id)
+                await self.saludar(t, aparato)
+                await t._sobre(aparato.yo.id, aparato.sobre(aparato.prueba(secreto or t._qr["secreto"], **cambia)))
+                self.assertEqual((t._moviles, t._charlas), ({}, {}))
+            t._qr["hasta"] = 0  # caducado
+            aparato = MovilDeMentira(t._yo.id)
+            await self.saludar(t, aparato)
+            await t._sobre(aparato.yo.id, aparato.sobre(aparato.prueba(t._qr["secreto"])))
+            self.assertEqual(t._moviles, {})
+
+        self.con_movil(prueba)
+
+    def test_pregunta_y_contesta(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            llega = await self.pedir(t, aparato, {"t": "orden"}, bytes(3200))
+            self.assertEqual([(m["paso"], m["texto"]) for m, _ in llega], [("oido", "¿Capital de España?"), ("fin", "Madrid.")])
+            await self.pedir(t, aparato, {"t": "orden", "texto": "¿y la de Francia?"})
+            self.assertEqual((t._voz._cerebro.pide, t._voz._cerebro.antes), ("¿y la de Francia?", [("¿Capital de España?", "Madrid.")]))
+
+        self.con_movil(prueba)
+
+    def test_apagar_necesita_la_huella_y_se_puede_parar(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            pc = movil.b64(t._yo.id)
+
+            def firma(quien, para, reto):
+                return base64.b64encode(quien.firmar(f"batuta-huella-1\n{pc}\n{para}\n{reto}".encode())).decode()
+
+            with patch.object(ordenes.subprocess, "run") as run:
+                for caso in ("no", "otra clave", "otra cosa", "basura", "para", "bien"):
+                    (m, _), *_ = await self.pedir(t, aparato, {"t": "accion", "que": "apagar"})
+                    self.assertEqual((m["paso"], m["texto"]), ("huella", "¿Apago el ordenador?"))
+                    responde = {
+                        "no": {"t": "no"},
+                        "otra clave": {"t": "firma", "firma": firma(aparato.yo, m["texto"], m["reto"])},
+                        "otra cosa": {"t": "firma", "firma": firma(aparato.dedo, "Ver la pantalla", m["reto"])},
+                        "basura": {"t": "firma", "firma": 5},
+                    }.get(caso, {"t": "firma", "firma": firma(aparato.dedo, m["texto"], m["reto"])})
+                    llega = await self.pedir(t, aparato, responde)
+                    if caso in ("para", "bien"):
+                        self.assertEqual(llega[0][0]["paso"], "cuenta")
+                        self.assertEqual(t._voz.estado["que"], "cuenta")  # y se ve en la isla
+                        if caso == "para":
+                            llega = await self.pedir(t, aparato, {"t": "no"})
+                        else:
+                            await asyncio.sleep(10.2)
+                            llega = self.llegan(t, aparato)
+                    self.assertEqual(llega[-1][0]["paso"], "fin")
+                    self.assertEqual(run.call_count, int(caso == "bien"), caso)
+
+        self.con_movil(prueba)
+
+    def test_si_se_corta_no_se_apaga(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            hecho = []
+            with patch.object(t._voz._ordenes, "hacer", side_effect=ordenes.ConPermiso("¿?", "sí", lambda: hecho.append(1), 1, "En")), patch.object(t, "_huella", return_value=True):
+                await self.pedir(t, aparato, {"t": "accion", "que": "apagar"})
+                t._colgar(aparato.yo.id)
+                await asyncio.sleep(1.3)
+            self.assertEqual(hecho, [])
+            self.assertNotEqual(t._voz.estado["que"], "cuenta")
+
+        self.con_movil(prueba)
+
+    def test_la_pantalla_pide_la_huella_una_vez_cada_rato(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            with patch.object(movil.pantalla, "foto", return_value=b"jpg") as foto:
+                (m, _), *_ = await self.pedir(t, aparato, {"t": "captura"})
+                self.assertEqual((m["paso"], m["texto"]), ("huella", "Ver la pantalla"))
+                foto.assert_not_called()
+                mensaje = f"batuta-huella-1\n{movil.b64(t._yo.id)}\nVer la pantalla\n{m['reto']}".encode()
+                firma = base64.b64encode(aparato.dedo.firmar(mensaje)).decode()
+                self.assertEqual((await self.pedir(t, aparato, {"t": "firma", "firma": firma}))[-1], ({"t": "orden", "n": 1, "paso": "captura"}, b"jpg"))
+                self.assertEqual((await self.pedir(t, aparato, {"t": "captura"}))[-1][1], b"jpg")
+                next(iter(t._charlas.values())).ve_hasta = 0
+                self.assertEqual((await self.pedir(t, aparato, {"t": "captura"}))[0][0]["paso"], "huella")
+
+        self.con_movil(prueba)
+
+    def test_mandos_y_lo_que_no_existe(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            await self.pedir(t, aparato, {"t": "volumen", "valor": 7})
+            self.assertEqual(self.mandos.nivel, 1)
+            self.mandos.ordenar = lambda que, valor=None: self.mandos.hecho.append((que, valor))
+            await self.pedir(t, aparato, {"t": "musica", "que": "pausa"})
+            await self.pedir(t, aparato, {"t": "musica", "que": "solo", "valor": 1})
+            self.assertEqual(self.mandos.hecho, [("pausa", None)])
+            llega = await self.pedir(t, aparato, {"t": "accion", "que": "_apagado", "texto": "/s"})
+            self.assertEqual(llega[-1][0]["texto"], "Eso no sé hacerlo.")
+            self.assertEqual(await self.pedir(t, aparato, {"t": "otra"}), [])
+
+        self.con_movil(prueba)
+
+    def test_al_desvincularlo_deja_de_mandar(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            await t.desvincular(movil.b64(aparato.yo.id))
+            self.assertIn({"t": "fuera", "id": movil.b64(aparato.yo.id)}, t._ws.avisos)
+            self.assertEqual(await self.pedir(t, aparato, {"t": "orden", "texto": "hola"}), [])
+            await self.saludar(t, aparato)  # aunque el servidor le siga dejando pasar
+            self.assertEqual(await self.pedir(t, aparato, {"t": "orden", "texto": "hola"}), [])
+            self.assertEqual(t._charlas, {})
+
+        self.con_movil(prueba)
+
+    def test_el_movil_se_puede_ir_solo(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            await self.pedir(t, aparato, {"t": "adios"})
+            self.assertIn({"t": "fuera", "id": movil.b64(aparato.yo.id)}, t._ws.avisos)
+            self.assertEqual(await self.pedir(t, aparato, {"t": "orden", "texto": "hola"}), [])
+
+        self.con_movil(prueba)
+
+    def test_que_servidores_valen(self):
+        for texto, es in (
+            ("Batuta.duckdns.org/", "https://batuta.duckdns.org"), ("https://a.b.org:8443", "https://a.b.org:8443"), ("http://127.0.0.1:3000", "http://127.0.0.1:3000"),
+            ("http://batuta.duckdns.org", None), ("ftp://a.org", None), ("https://a.org/x", None), ("a b.org", None), ("", None), ("https://u@a.org", None),
+        ):  # fmt: skip
+            self.assertEqual(movil.leer_servidor(texto), es, texto)
 
 
 if __name__ == "__main__":

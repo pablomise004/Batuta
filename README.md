@@ -92,6 +92,14 @@ se tocan de verdad. Desde ahí, **Grabar solo el scroll** pide moverlo y pararlo
 
 Fuera de eso, la imagen no se guarda, y nunca sale del ordenador. Al cerrar la página, la cámara se apaga a los 4 s.
 
+## En el móvil
+
+Con la aplicación de Android (aparte, privada) se le habla o se le escribe desde cualquier sitio, y tiene a mano la
+música, el volumen, una captura de la pantalla, bloquear y apagar. Hace falta un servidor propio que los presente.
+En **Ajustes → Móvil** se escribe su dirección y su clave de alta (una sola vez), y **Añadir un móvil** enseña un código
+que el móvil lee. No hay contraseñas: cada aparato tiene su clave, y el móvil pide la huella para ver la pantalla y para
+lo peligroso. Mientras hay un móvil conectado, la isla enseña un dibujo de un móvil. Desde ahí también se desvincula.
+
 ## Instalar y actualizar
 
 `instalar/salida/Instalar Batuta.exe` la instala para tu usuario, sin permisos de administrador, en
@@ -133,11 +141,16 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `consultas.py`: cuántas consultas quedan, según las cabeceras de cada respuesta de Groq. Se guarda en `consultas.json`.
 - `ordenes.py`: la lista cerrada de lo que se puede hacer hablando, y lo que pide permiso.
 - `cifrado.py`: cifra la clave con tu usuario de Windows.
+- `movil.py`: el móvil. Se conecta al servidor, enseña el código para emparejar, atiende sus órdenes y pide la huella
+  para lo peligroso. Lo que recuerda (servidor y móviles) va en `movil.dat`, cifrado por Windows, que no se sube.
+- `tunel.py`: el cifrado de punta a punta con el móvil (ECDH P‑256 y AES‑GCM, con las dos claves firmando). El servidor
+  de en medio solo pasa bytes.
+- `pantalla.py`: la captura que se manda al móvil, y si Windows está bloqueado.
 - `raton.py`: mueve el ratón de Windows, en todos los monitores.
 - `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
 - `isla/`: la ventana flotante (Electron + React). `principal.js` es la ventana. Lo que se ve: `isla.jsx`, con
   `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música), `voz.jsx` (la conversación) y `ajustes.jsx`. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
-- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica, y `habla.js`, la parte de la voz.
+- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica, `habla.js`, la parte de la voz, y `telefono.js`, la del móvil.
 - `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
   `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
 - `pruebas.py`: pruebas de los gestos y de la voz, sin cámara ni micrófono (`.venv\Scripts\python.exe pruebas.py`).
@@ -156,8 +169,10 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
    Spotify con tu cuenta.
 4. Voz, acciones básicas y preguntas a la IA. **Hecho.**
 5. Spotify con tu cuenta (canciones y listas por su nombre), dictar y más gestos.
-6. Desde el móvil, fuera de casa. Sin abrir puertos: el ordenador y el móvil se conectan los dos al servidor.
-   - Primero, órdenes habladas o escritas, con la respuesta y una captura de la pantalla.
+6. Desde el móvil, fuera de casa. Sin abrir puertos: el ordenador y el móvil se conectan los dos al servidor. La
+   aplicación de Android y el servidor están en un repositorio privado aparte.
+   - Primero, órdenes habladas o escritas, con la respuesta y una captura de la pantalla. **Hecho** (falta probarlo
+     con el servidor de verdad).
    - Después, ver la pantalla en directo y manejarla.
    - Seguridad: emparejar el móvil con un código en la pantalla, cifrado de extremo a extremo (el servidor no
      puede leer ni inventar órdenes), poder desvincularlo, y aviso en la isla mientras esté conectado.

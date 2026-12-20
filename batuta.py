@@ -23,6 +23,7 @@ from aiohttp import WSMsgType, web
 
 from grabacion import Grabadora
 from motor import Motor
+from movil import Movil
 from musica import Musica
 from volumen import Volumen
 from voz import VOCES, Voz, decir
@@ -48,7 +49,8 @@ class Difusor:
         self.bucle = None
         self.poner({"camara": "apagada", "raton": False})
         self.avisos = set()
-        self.version = self.version_musica = self.version_voz = 0
+        self.version = self.version_musica = self.version_voz = self.version_movil = 0
+        self.al_cambiar_musica = lambda: None
 
     @staticmethod
     def _empaquetar(estado, jpg):
@@ -70,9 +72,14 @@ class Difusor:
     def _cambia_la_musica(self):
         self.version_musica += 1
         self._despertar()
+        self.al_cambiar_musica()
 
     def avisar_voz(self):  # esta ya vive en el bucle
         self.version_voz += 1
+        self._despertar()
+
+    def avisar_movil(self):
+        self.version_movil += 1
         self._despertar()
 
     def _despertar(self):
@@ -103,7 +110,7 @@ async def canal(peticion):
     origen = peticion.headers.get("Origin", "")
     if origen.removeprefix("http://") not in ANFITRIONES:
         raise web.HTTPForbidden()
-    difusor, motor, musica, voz = (peticion.app[k] for k in ("difusor", "motor", "musica", "voz"))
+    difusor, motor, musica, voz, movil = (peticion.app[k] for k in ("difusor", "motor", "musica", "voz", "movil"))
     es_isla = "isla" in peticion.query
     ws = web.WebSocketResponse(heartbeat=10)
     await ws.prepare(peticion)
@@ -117,7 +124,7 @@ async def canal(peticion):
         await asyncio.to_thread(musica.empezar)
 
     async def enviar():
-        oida = hablada = vista = None
+        oida = hablada = vista = llamado = None
         dicho = voz.audio and voz.audio[0]
         while not ws.closed:
             await aviso.wait()
@@ -125,6 +132,9 @@ async def canal(peticion):
             if hablada != difusor.version_voz:
                 hablada = difusor.version_voz
                 await ws.send_str(json.dumps({"voz": voz.estado}))
+            if llamado != difusor.version_movil:
+                llamado = difusor.version_movil
+                await ws.send_str(json.dumps({"movil": movil.estado}))
             if es_isla and voz.audio and dicho != voz.audio[0]:
                 dicho = voz.audio[0]
                 await ws.send_str(json.dumps({"audio": voz.audio[1]}))
@@ -170,6 +180,8 @@ async def canal(peticion):
             if isinstance(orden.get("clave"), str):  # vacía: la quita
                 mal = await voz.poner_clave(orden["clave"]) if orden["clave"].strip() else voz.quitar_clave()
                 await ws.send_str(json.dumps({"clave": mal or ""}))
+            if isinstance(orden.get("movil"), str):
+                await mandar_movil(ws, movil, orden)
             if orden.get("grabar") in ("empezar", "terminar", "borrar"):
                 graba = orden["grabar"] == "empezar"
                 if graba:
@@ -194,6 +206,22 @@ async def canal(peticion):
         if not difusor.avisos:
             asyncio.get_running_loop().call_later(ESPERA_SIN_NADIE, apagar_si_nadie, difusor, motor)
     return ws
+
+
+async def mandar_movil(ws, movil, orden):
+    """Lo que se elige en «Por dentro» sobre el móvil."""
+    que = orden["movil"]
+    if que == "servidor":
+        mal = await movil.poner_servidor(str(orden.get("direccion") or ""), str(orden.get("alta") or ""))
+        await ws.send_str(json.dumps({"servidor": mal or ""}))
+    elif que == "quitar_servidor":
+        await movil.quitar_servidor()
+    elif que == "emparejar":
+        await movil.emparejar()
+    elif que == "no_emparejar":
+        await movil.no_emparejar()
+    elif que == "desvincular":
+        await movil.desvincular(str(orden.get("id") or ""))
 
 
 def cambiar_ajustes(motor, nuevos):
@@ -283,12 +311,15 @@ def main():
     app = web.Application(middlewares=[solo_local])
     app["difusor"], app["motor"], app["musica"] = difusor, motor, Musica(difusor.avisar)
     app["voz"] = Voz(difusor.avisar_voz, motor, app["musica"], Volumen(), DATOS)
+    app["movil"] = Movil(difusor.avisar_movil, app["voz"], motor, app["musica"], DATOS)
+    difusor.al_cambiar_musica = app["movil"].suena
     app.add_routes([web.get("/", portada), web.get("/canal", canal), web.static("/web", WEB)])
 
     async def al_empezar(_):
         difusor.bucle = asyncio.get_running_loop()
         motor.start()
         app["voz"].empezar()
+        app["movil"].empezar()
         print(f"Batuta está en http://localhost:{PUERTO}  (Ctrl+C para cerrar)", flush=True)
         app["isla"] = None if op.sin_isla or op.desde_app else abrir_isla()
         if op.desde_app:
@@ -299,6 +330,7 @@ def main():
     async def al_acabar(_):
         if app["isla"]:
             app["isla"].terminate()
+        await app["movil"].cerrar()
         await app["voz"].cerrar()
         await asyncio.to_thread(app["musica"].cerrar)
         await asyncio.to_thread(motor.cerrar)

@@ -52,9 +52,11 @@ function conectar() {
 
 async function recibir(datos) {
   if (typeof datos === "string") {
-    const { voz, clave, audio } = JSON.parse(datos);
+    const { voz, clave, audio, movil, servidor } = JSON.parse(datos);
     if (voz) recibirVoz(voz);
     if (clave !== undefined) recibirClave(clave);
+    if (movil) recibirMovil(movil);
+    if (servidor !== undefined) recibirServidor(servidor);
     if (audio) recibirAudio(audio);
     return;
   }
