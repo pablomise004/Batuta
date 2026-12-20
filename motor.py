@@ -17,7 +17,7 @@ from mediapipe.tasks.python import BaseOptions, vision
 from ajustes_camara import AjustesCamara
 from aviso import Aviso, explicar
 from cara import Cara
-from gestos import PINZABLES, Control, Turno, analizar
+from gestos import BOTONES, Control, Turno, analizar
 from puntero import Puntero
 from raton import Raton, f8_pulsada, tecleando
 
@@ -356,7 +356,7 @@ class Motor(threading.Thread):
                         "imagen": round((t3 - t2) * 1000, 1),
                         "total": round((t3 - t_foto) * 1000, 1),
                     },
-                    "manos": [self._para_la_pagina(m, m is principal, c.pinza or ("menique" if c.menique else None)) for m in manos],
+                    "manos": [self._para_la_pagina(m, m is principal, c.pinza) for m in manos],
                     "gesto": c.gesto if principal else None,
                     "cursor": [round(v) for v in self._puntero.posicion],
                     "pantallas": self._raton.pantallas,
@@ -364,7 +364,7 @@ class Motor(threading.Thread):
                     "congelado": c.congelado,
                     "aviso": aviso,
                     "mapa": principal and self._mapa(principal["medida"]["queda"]),
-                    "scroll": {"activo": c.origen_scroll is not None, "velocidad": round(c.velocidad_scroll, 1)},
+                    "scroll": {"activo": c.origen_scroll is not None, "velocidad": round(c.velocidad_scroll, 1), "palanca": round(c.palanca, 2)},
                     "umbrales": [round(c.pinza_entra, 3), round(c.pinza_sale, 3)],
                     "pausado": c.pausado,
                     "eventos": list(self._eventos),
@@ -489,7 +489,7 @@ class Motor(threading.Thread):
                 d: {"alcance": round(a, 3), "estirado": m["estirado"][d]}
                 for d, a in m["alcance"].items()
             },
-            "pinzas": {d: round(m["pinzas"][d], 3) for d in PINZABLES},
+            "pinzas": {d: round(m["pinzas"][d], 3) for d in BOTONES},
             "juntos": pinza if principal else None,  # el dedo que está tocando al pulgar
             "giro": round(m["giro"]),
             "postura": m["postura"],

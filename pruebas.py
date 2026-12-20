@@ -208,13 +208,40 @@ class Ordenes(unittest.TestCase):
             ordenes += o
         self.assertEqual(sin_mover(ordenes), [])
 
-    def test_mover_la_mano_entera_no_hace_scroll(self):
-        c, ordenes, t = Control(), [], 0.0
-        _, t = pasar(c, dedos(60), t, 0.5)
-        for i in range(30):
-            o, t = pasar(c, dedos(60, dy=-0.01 * i), t, 1 / 30)
+    def mover_la_mano(self, c, desde, hasta, t, segundos):
+        ordenes, n = [], round(segundos * 30)
+        for i in range(1, n + 1):
+            o, t = pasar(c, dedos(60, dy=-(desde + (hasta - desde) * i / n)), t, 1 / 30)
             ordenes += o
-        self.assertEqual((ordenes, c.situacion), ([], "scroll"))
+        return [o[1] for o in ordenes if o[0] == "girar"], t
+
+    def test_scroll_con_la_mano_entera(self):
+        """Bajar y, sin parar, subir: nada más pasar del centro ya sube."""
+        for segundos in (0.2, 0.4, 0.8):
+            c = Control()
+            _, t = pasar(c, dedos(60), 0, 0.5)
+            baja, t = self.mover_la_mano(c, 0, -0.15, t, segundos)
+            sigue, t = self.mover_la_mano(c, -0.15, -0.15, t, 0.5)
+            sube, t = self.mover_la_mano(c, -0.15, 0.12, t, segundos)
+            arriba, t = self.mover_la_mano(c, 0.12, 0.12, t, 0.5)
+            self.assertTrue(max(baja + sigue) < 0 and len(sigue) == 15)
+            self.assertTrue(len(arriba) == 15 and min(arriba) > 0, (segundos, arriba))
+            vuelve, t = self.mover_la_mano(c, 0.12, 0, t, segundos)
+            parado, t = self.mover_la_mano(c, 0, 0, t, 0.5)
+            self.assertEqual(parado, [])
+
+    def test_si_paras_a_medio_volver_desde_ahi_sube_y_baja(self):
+        for hacia in (1, -1):
+            c = Control()
+            _, t = pasar(c, dedos(60), 0, 0.5)
+            _, t = self.mover_la_mano(c, 0, -0.2, t, 0.4)
+            _, t = self.mover_la_mano(c, -0.2, -0.12, t, 0.2)
+            quieto, t = self.mover_la_mano(c, -0.12, -0.12, t, 0.5)
+            self.assertEqual(quieto, [])
+            fin = -0.12 + hacia * 0.07
+            _, t = self.mover_la_mano(c, -0.12, fin, t, 0.2)
+            o, t = self.mover_la_mano(c, fin, fin, t, 0.3)
+            self.assertTrue(o and all(x * hacia > 0 for x in o), (hacia, o))
 
     def test_los_dedos_caidos_ni_pausan_ni_salen_del_scroll(self):
         c = Control()
@@ -267,7 +294,7 @@ class Ordenes(unittest.TestCase):
             c = Control(firmeza=firmeza)
             _, t = pasar(c, mano(("indice",)), 0, 0.5)
             floja = mano(pinza="indice")
-            floja["pinzas"] = {"menique": 1.0, "indice": 0.25, "corazon": 0.8, "anular": 0.9}
+            floja["pinzas"] = {"menique": 1.0, "indice": 0.31, "corazon": 0.8, "anular": 0.9}
             _, t = pasar(c, floja, t, 0.2)
             a, _ = pasar(c, mano(("indice",)), t, 0.3)
             self.assertEqual(len(sin_mover(a)), clics)
@@ -564,15 +591,52 @@ class DatosReales(unittest.TestCase):
         _, t = pasar(c, cerca, t, 0.3)
         self.assertFalse(c.congelado)
 
-    def test_pulgar_y_menique_se_reconocen_y_no_hacen_clic(self):
+    def test_la_rueda_vale_con_el_anular_y_con_el_menique(self):
+        """Aunque el dedo de al lado se doble también, que es lo natural."""
+        todos = tuple(NUDILLOS)
+        for dedo, otro in (("anular", "menique"), ("menique", "anular")):
+            for fuera in (todos, tuple(d for d in todos if d != otro)):
+                c = Control()
+                _, t = pasar(c, mano(todos, pulgar=True), 0, 0.6)
+                a, t = pasar(c, mano(fuera, pinza=dedo), t, 0.25)
+                b, t = pasar(c, mano(todos, pulgar=True), t, 0.5)
+                self.assertEqual(sin_mover(a + b), [("clic", "rueda")], (dedo, fuera))
+
+    def test_doblar_anular_y_menique_es_rueda_si_abres_y_scroll_si_sigues(self):
+        """Se ven igual al empezar: lo decide si la mano se vuelve a abrir enseguida."""
+        todos, dos = tuple(NUDILLOS), ("indice", "corazon")
+        sujetos = mano(dos, pinza="anular")
+        for aguanta, clics in ((0.3, [("clic", "rueda")]), (1.5, [])):
+            c = Control()
+            _, t = pasar(c, mano(todos, pulgar=True), 0, 0.6)
+            a, t = pasar(c, sujetos, t, aguanta)
+            b, t = pasar(c, mano(todos, pulgar=True), t, 0.5)
+            self.assertEqual([o for o in sin_mover(a + b) if o[0] != "girar"], clics, aguanta)
+
+    def test_un_dedo_que_asoma_no_deshace_el_puno(self):
+        """Dentro del puño los dedos se tapan, y a ratos alguno parece medio estirado."""
         c = Control()
-        _, t = pasar(c, mano(tuple(NUDILLOS), pulgar=True), 0, 0.5)
-        a, t = pasar(c, mano(tuple(NUDILLOS), pulgar=True, pinza="menique"), t, 0.4)
-        self.assertTrue(c.menique)
-        self.assertEqual(c.gesto, "pinza_menique")
-        b, t = pasar(c, mano(tuple(NUDILLOS), pulgar=True), t, 0.4)
-        self.assertFalse(c.menique)
-        self.assertEqual(sin_mover(a + b), [])
+        _, t = pasar(c, mano(), 0, 0.3)
+        asoma = mano()
+        asoma["alcance"] = {**asoma["alcance"], "indice": 1.0}
+        asoma["postura"] = "libre"
+        _, t = pasar(c, asoma, t, 0.3)
+        _, t = pasar(c, mano(), t, 0.3)
+        self.assertTrue(c.pausado)
+
+    def test_al_soltar_no_se_confunde_con_el_dedo_que_descansa(self):
+        """El corazón descansando junto al pulgar no convierte el clic en un clic derecho."""
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        cerrada = mano(pinza="indice")
+        cerrada["pinzas"] = {"indice": 0.10, "corazon": 0.28, "anular": 0.6, "menique": 0.8}
+        cerrada["alcance"] = {**cerrada["alcance"], "corazon": 0.91}
+        suelta = {**mano(("indice",)), "pinzas": {"indice": 0.48, "corazon": 0.26, "anular": 0.6, "menique": 0.8}}
+        suelta["alcance"] = {**suelta["alcance"], "corazon": 0.91}
+        _, t = pasar(c, cerrada, t, 0.15)
+        a, t = pasar(c, suelta, t, 0.1)
+        b, t = pasar(c, mano(("indice",)), t, 0.3)
+        self.assertEqual(sin_mover(a + b), [("clic", "izquierdo")])
 
     def test_la_profundidad_inventada_no_impide_el_clic(self):
         """Con los dedos cerrados, la cámara pone el índice por delante del pulgar."""

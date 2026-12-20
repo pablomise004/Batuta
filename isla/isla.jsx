@@ -57,7 +57,7 @@ function contar(e) {
     case "rueda": case "casi_rueda": return { icono: "clic", titulo: "Clic de rueda", tono: COLOR.rueda };
     case "scroll": {
       const v = e.scroll.velocidad;
-      return { icono: v > 0 ? "subir" : v < 0 ? "bajar" : "scroll", titulo: v > 0 ? "Subiendo" : v < 0 ? "Bajando" : "Scroll", nota: v ? null : "Sube o baja los dos dedos", tono: "var(--acento)" };
+      return { icono: v > 0 ? "subir" : v < 0 ? "bajar" : "scroll", titulo: v > 0 ? "Subiendo" : v < 0 ? "Bajando" : "Scroll", nota: v ? null : "Sube o baja los dedos o la mano", tono: "var(--acento)" };
     }
     case "borde": return { icono: "aviso", titulo: "Te sales de la cámara", nota: `Por ${lado}`, tono: "var(--acento)" };
     case "fuera": return { icono: "aviso", titulo: "Se ha salido la mano", nota: `Por ${lado}`, tono: "var(--acento)" };
@@ -163,16 +163,9 @@ function Texto({ vista }) {
   );
 }
 
-/** Dónde está la mano dentro de la cámara, en pequeñito. */
-const Sitio = ({ e }) => (
-  <div className={`sitio ${e.aviso?.borde ? "acaba" : ""}`} role="img" aria-label="Dónde está tu mano en la cámara">
-    {e.mapa && <i style={{ transform: `translate(${e.mapa[0] * 22}px, ${e.mapa[1] * 10}px)` }} />}
-  </div>
-);
-
-/** Con el scroll, hacia dónde va y lo rápido: una gota que se separa del centro. */
-const Palanca = ({ velocidad }) => (
-  <div className="palanca charco"><i /><i style={{ transform: `translateY(${-velocidad * 0.75}px)` }} /></div>
+/** Con el scroll, dónde están los dedos respecto al centro: una gota que se separa de él. Gris, parado. */
+const Palanca = ({ donde, va }) => (
+  <div className={`palanca charco ${va ? "va" : ""}`}><i /><i style={{ transform: `translateY(${-donde * 20}px)` }} /></div>
 );
 
 // ── La isla ──
@@ -267,7 +260,7 @@ function Isla() {
   }, [cancion]);
   useEffect(() => { if (gustos.musica !== "nada") pedir("solo", gustos.musica === "spotify" ? 1 : 0); }, [gustos.musica, e.camara === "desconectada"]);
 
-  const conImagen = !mini && (gustos.vista === "camara" || gustos.vista === "tenue");
+  const conImagen = gustos.vista === "camara" || gustos.vista === "tenue";
   useEffect(() => { mandar({ imagen: conImagen }); }, [conImagen, e.camara === "desconectada"]);
 
   useEffect(() => {
@@ -316,7 +309,7 @@ function Isla() {
         <div className={`dentro ${mini ? "mini-isla" : ""}`} ref={dentro} style={{ "--musica": musica.color ?? "#d6d6d6" }}>
           {mini ? (
             <motion.div key="mini" className="fila" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: quieto ? 0 : 0.08 }}>
-              {encendida && <Sitio e={e} />}
+              {encendida && <Recuadro e={e} foto={foto} modo={gustos.vista} mini />}
               {(encendida || !musica.hay || vista !== ESTADOS.apagada) && <div className="senal">{dibujo}</div>}
               {((URGE.has(e.aviso?.codigo) && vista.titulo !== NORMAL.titulo) || vista === ESTADOS.error) && <b className="urge">{vista.titulo}</b>}
               {musica.hay && <><Caratula m={musica} tam={20} /><Ondas suena={musica.suena} /></>}
@@ -336,7 +329,7 @@ function Isla() {
                 </motion.div>
               </AnimatePresence>
             </div>
-            {encendida && e.aviso.codigo === "scroll" && <Palanca velocidad={e.scroll.velocidad} />}
+            {encendida && e.aviso.codigo === "scroll" && <Palanca donde={e.scroll.palanca} va={!!e.scroll.velocidad} />}
             {encendida && musica.hay && abierto !== "botones" && <div className="al-lado"><Caratula m={musica} tam={44} /><Ondas suena={musica.suena} /></div>}
           </div>}
           {musica.hay && !encendida && abierto !== "botones" && <div className="fila sonando"><Caratula m={musica} tam={48} /><Cancion m={musica} /><Ondas suena={musica.suena} /></div>}

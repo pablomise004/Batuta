@@ -18,10 +18,9 @@ El ratón no se mueve hasta que actives **Mover mi ratón**. **F8** lo para desd
 | Lo mismo dos veces en menos de un segundo | Doble clic |
 | Juntarlos, esperar 0,8 s y mover la mano | Arrastrar |
 | Mano abierta y juntar pulgar y corazón un instante | Clic derecho |
-| Mano abierta y juntar pulgar y anular un instante | Clic de la rueda |
-| Índice y corazón estirados | Scroll: subir o bajar esos dos dedos, sin mover la mano. Si los dejas arriba o abajo, sigue; al volver a su sitio, para |
+| Mano abierta y juntar el pulgar con el anular o el meñique un instante | Clic de la rueda |
+| Índice y corazón estirados | Scroll, como una palanca: subir o bajar los dedos, o la mano entera. Cuanto más lejos, más rápido; al volver hacia el centro, para |
 | Mano abierta | El cursor espera mientras recolocas la mano |
-| Pulgar y meñique juntos | Se reconoce, pero todavía no hace nada |
 | Puño mantenido 0,7 s | Pausa: se apaga todo. Repetirlo para seguir |
 
 **Si hay más de una mano**, manda la primera. Solo pierde el sitio si está sin hacer nada y la otra
@@ -32,8 +31,8 @@ caiga lo que llevas) y sigue donde estaba. Ese rato no cuenta para nada que haya
 
 **Mientras escribes** en el teclado, y hasta 0,8 s después, las manos no hacen nada.
 
-**Cuando no la usas, la isla se minimiza**: se queda colgando del borde de arriba, con lo justo: dónde está tu
-mano en la cámara, qué estás haciendo y la carátula de lo que suena. Los avisos importantes salen también
+**Cuando no la usas, la isla se minimiza**: se queda colgando del borde de arriba, con lo justo: tu
+mano como la tengas elegida en **Ajustes**, qué estás haciendo y la carátula de lo que suena. Los avisos importantes salen también
 así. Al acercar el cursor se suelta del borde y se abre; al cambiar de canción asoma tres segundos, salvo que
 estés manejando el ratón con la mano. En **Ajustes** puedes dejarla siempre entera.
 
@@ -101,6 +100,9 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
   `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
 - `pruebas.py`: pruebas de los gestos, sin cámara (`.venv\Scripts\python.exe pruebas.py`).
+- `herramientas/banco.py`: una mano simulada hace cada gesto en 60 posiciones, y cada uno justo después de otro, y
+  dice cuántas veces sale bien. Pásalo antes y después de tocar `gestos.py`: `banco.py todo -r 4`. Con `--manos 100`
+  usa otras manos: si solo mejora con las de siempre, no ha mejorado.
 
 ## Plan
 
@@ -160,8 +162,10 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
   parte del tiempo. Solo se para si el pulgar se está acercando deprisa.
 - **Dedos fuera de la imagen.** MediaPipe se los inventa, y de ahí salió un clic falso. Con ellos fuera no
   empieza ninguno.
-- **Scroll con dos dedos.** Cuenta cuánto asoman índice y corazón sobre sus nudillos, no dónde está la mano.
-  La vuelta de los dedos a su sitio no cuenta como scroll al revés. Que un dedo esté recto se mide con sus
+- **Scroll con dos dedos.** Donde pones los dedos es el centro. Cuenta lo altas que están las puntas en la imagen, así que
+  vale mover los dedos o la mano. Antes, cualquier subida después de bajar se tomaba por «los dedos volviendo a su
+  sitio»: simulado, bajar y luego subir fallaba 9 de cada 10 veces, y ahora ninguna. Al volver se para en el
+  acto, y solo va al revés si se cruza el centro. Que un dedo esté recto se mide con sus
   propios huesos, en metros: así se distingue aunque apunte a la cámara.
 - **La isla líquida.** Todo el fondo se pinta en una capa con un filtro (desenfoque y mucho contraste en
   la transparencia). Para soltarse, dos formas necesitan 14 píxeles de separación.
@@ -177,5 +181,12 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
   izquierda o la derecha (`Turno`, en `gestos.py`). Antes, un cambio de mano movía el cursor 4000 px.
 - **Clic derecho.** En simulación sale a los 0,13 s de juntar los dedos (antes 0,43 con la mano abierta)
   y en 3000 cambios de gesto simulados no se escapó ninguno. Si no está claro qué dedo es, espera más.
+- **El ángulo de la mano.** Con la mano girada, dos dedos que se tocan se ven tan separados como el pulgar descansando:
+  ninguna distancia fija sirve. Lo que los distingue es el movimiento, así que si se cierran de golpe cuenta desde más lejos.
+- **Que un gesto no tape a otro.** Doblar anular y meñique con el pulgar puede ser un clic de rueda o el comienzo de un
+  scroll: si la mano se vuelve a abrir enseguida es un clic, y si no, scroll. Si al cerrar el puño el pulgar roza un dedo, esa
+  pinza se anula. Si un dedo asoma dentro del puño, sigue siendo un puño.
+- **Antes y después, en el banco** (manos que no se usaron para ajustar): clic 91 → 100 %, doble 82 → 99, rueda 87 → 96, pausa
+  86 → 100, scroll 0 → 97. El derecho se queda en 95: falla al salirse un dedo de la imagen. Es una simulación, no una mano real.
 - MediaPipe 1.5 no anuncia soporte para Python 3.15: se usa el 3.13.
 - Windows no deja controlar ventanas abiertas como administrador.

@@ -33,8 +33,8 @@ const LEYENDA = [
   { id: "doble", nombre: "Doble clic", como: "Junta y separa dos veces seguidas. Abre carpetas.", pinza: "indice", veces: 2 },
   { id: "arrastrar", nombre: "Arrastrar", como: "Junta pulgar e índice, espera al aviso y mueve la mano.", pinza: "indice", quieta: true, flechas: "derecha" },
   { id: "derecho", nombre: "Clic derecho", como: "Abre la mano y junta pulgar y corazón un instante.", pinza: "corazon", fuera: ["indice", "anular", "menique"] },
-  { id: "rueda", nombre: "Clic de rueda", como: "Abre la mano y junta pulgar y anular un instante. Abre enlaces en otra pestaña.", pinza: "anular", fuera: ["indice", "corazon", "menique"] },
-  { id: "scroll", nombre: "Scroll", como: "Estira índice y corazón y súbelos o bájalos, sin mover la mano.", fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" },
+  { id: "rueda", nombre: "Clic de rueda", como: "Abre la mano y junta el pulgar con el anular o el meñique un instante. Abre enlaces en otra pestaña.", pinza: "anular", fuera: ["indice", "corazon", "menique"] },
+  { id: "scroll", nombre: "Scroll", como: "Estira índice y corazón y súbelos o bájalos: los dedos solos o con la mano. Vuelve al centro para parar.", fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" },
   { id: "recolocar", nombre: "Recolocar", como: "Abre la mano: el cursor espera mientras vuelves al centro.", fuera: ["indice", "corazon", "anular", "menique", "pulgar"] },
   { id: "pausa", nombre: "Pausa", como: "Mantén el puño un momento: se apaga todo. Repítelo para seguir.", fuera: [] },
   { id: "manos", nombre: "Dos manos", como: "Manda la primera. Si se para y la otra apunta, manda la otra.", fuera: ["indice"], color: ["indice"], otra: true },
@@ -49,7 +49,7 @@ const FLECHAS = {
 // Qué tarjeta se ilumina con cada gesto que reconoce el motor
 const TARJETA = {
   apuntar: "mover", pinza_indice: "clic", arrastrar: "arrastrar", pinza_corazon: "derecho",
-  pinza_anular: "rueda", dos: "scroll", puno: "pausa", palma: "recolocar",
+  pinza_anular: "rueda", pinza_menique: "rueda", dos: "scroll", puno: "pausa", palma: "recolocar",
 };
 
 const camino = (puntos) => "M" + puntos.map((p) => p.join(" ")).join(" L");
