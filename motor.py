@@ -17,11 +17,13 @@ from mediapipe.tasks.python import BaseOptions, vision
 from ajustes_camara import AjustesCamara
 from aviso import Aviso, explicar
 from cara import Cara
+from contacto import Contacto
 from gestos import BOTONES, Control, Turno, analizar
 from puntero import Puntero
 from raton import Raton, f8_pulsada, tecleando
 
 MODELO = Path(__file__).parent / "modelos" / "hand_landmarker.task"
+MODELO_CONTACTO = MODELO.with_name("contacto.npz")
 ANCHO_VISOR = 960
 ANCHO_ISLA = 384  # el doble de lo que ocupa en la ventana flotante
 JUNTO_AL_CURSOR = {"esperando", "doble", "armado", "arrastrando", "derecho", "rueda", "casi_derecho", "casi_rueda"}
@@ -158,6 +160,7 @@ class Motor(threading.Thread):
         self.con_isla = False  # si está la ventana flotante, junto al cursor solo salen los botones
         self._reciente = deque(maxlen=1800)  # último minuto, por si hay que ver un fallo
         self._cara = None
+        self._contacto = Contacto.cargar(MODELO_CONTACTO)
         self._eventos = deque(maxlen=12)
         self._n_evento = 0
 
@@ -303,6 +306,8 @@ class Motor(threading.Thread):
             if self.grabadora and self.grabadora.activa:
                 self.grabadora.foto(imagen, principal, t_foto)
             if principal is not None:
+                if self._contacto:
+                    self._contacto.corregir(imagen, principal, t_foto)
                 solo = None
                 # La que manda va la primera: es con la que se queda el detector de una sola
                 manos.sort(key=lambda m: m is not principal)
@@ -331,6 +336,7 @@ class Motor(threading.Thread):
                 {
                     "t": round(t_foto, 4),
                     "lado": principal and principal["lado"],
+                    "contacto": principal and principal.get("contacto"),
                     "turno": self._turno.numero,
                     "manos": len(manos),
                     "puntos": principal and [[round(v, 4) for v in p] for p in principal["medida"]["puntos"]],

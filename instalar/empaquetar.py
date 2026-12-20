@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from musica import construir  # noqa: E402
 
-VERSION = "0.4.1"
+VERSION = "0.4.2"
 AQUI = Path(__file__).parent
 BATUTA = AQUI.parent
 SALIDA = AQUI / "salida"

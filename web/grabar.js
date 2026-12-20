@@ -18,7 +18,8 @@ const PASOS = [
   { etiqueta: "scroll", corto: "Scroll", titulo: "Índice y corazón estirados", texto: "Súbelos y bájalos, como al hacer scroll.", dura: 6, dibujo: { fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" } },
   { etiqueta: "palma", corto: "Mano abierta", titulo: "Abre la mano", texto: "Gírala y muévela despacio.", dura: 5, dibujo: { fuera: ["pulgar", "indice", "corazon", "anular", "menique"] } },
   { etiqueta: "puno", corto: "Puño", titulo: "Cierra el puño", texto: "Gíralo y muévelo despacio.", dura: 5, dibujo: { fuera: [] } },
-  { etiqueta: "clic", corto: "Clics al ritmo", titulo: "Clics al ritmo del sonido", texto: "Junta con el agudo y separa con el grave.", dura: 14, ritmo: 800, dibujo: { pinza: "indice" } },
+  { etiqueta: "clic", corto: "Clics al ritmo", titulo: "Clics al ritmo del sonido", texto: "Junta con el agudo y separa con el grave.", dura: 10, ritmo: 800, dibujo: { pinza: "indice" } },
+  { etiqueta: "derecho", corto: "Clics derechos al ritmo", titulo: "Ahora con el corazón y la mano abierta", texto: "Junta pulgar y corazón con el agudo y separa con el grave.", dura: 14, ritmo: 800, dibujo: { pinza: "corazon" } },
 ];
 const TOTAL = PASOS.reduce((s, p) => s + p.dura, 0);
 
@@ -139,7 +140,7 @@ function avanzar() {
       paso.junta = junta;
       pitar(junta ? 880 : 440);
       $("orden-titulo").textContent = junta ? "Junta" : "Separa";
-      mandar({ etiqueta: junta ? "clic-junto" : "clic-suelto" });
+      mandar({ etiqueta: p.etiqueta + (junta ? "-junto" : "-suelto") });
     }
   }
   if (paso.lleva < total) return requestAnimationFrame(avanzar);
@@ -190,7 +191,7 @@ $("borrar").onclick = () => {
   seguro = setTimeout(() => { seguro = 0; $("borrar").textContent = "Borrar lo grabado"; }, 3000);
 };
 
-$("resumen").textContent = `Son unos ${Math.ceil((TOTAL + PASOS.length * 3) / 60)} minutos. Ponte como cuando usas Batuta, y mira la pantalla o escucha el sonido.`;
+$("resumen").textContent = `Son unos ${Math.round((TOTAL + PASOS.length * 3) / 60)} minutos. Ponte como cuando usas Batuta, y mira la pantalla o escucha el sonido.`;
 conectar();
 // Sin la página delante no se puede seguir el guion, y lo grabado llevaría el nombre que no es
 document.addEventListener("visibilitychange", () => document.hidden && parar());

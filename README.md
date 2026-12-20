@@ -95,6 +95,8 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 - `motor.py`: cámara → MediaPipe → gestos → ratón, en su propio hilo.
 - `gestos.py`: la geometría y los tiempos. Aquí se ajusta la sensibilidad (constantes de arriba).
+- `contacto.py`: mira la imagen para saber si el pulgar y el corazón se tocan de verdad (clic derecho). Es una red muy
+  pequeña (medio milisegundo por imagen) que corrige a MediaPipe cuando un dedo tapa a otro.
 - `grabacion.py`: guarda los recortes de **Grabar mi mano**, y `leer()` los recupera.
 - `puntero.py`: rellena el movimiento del cursor entre fotogramas (previsión + muelle).
 - `cara.py`: no deja que la cara, el cuello o una sombra cuenten como mano.
@@ -111,6 +113,9 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
   `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
 - `pruebas.py`: pruebas de los gestos, sin cámara (`.venv\Scripts\python.exe pruebas.py`).
+- `herramientas/entrenar.py`: enseña a `contacto.py` con lo grabado en **Grabar mi mano** y lo examina con una grabación
+  que no ha visto. Guarda `modelos/contacto.npz`, que no se sube: es de tu mano. Sin él, Batuta funciona igual, pero
+  sin esa ayuda.
 - `herramientas/banco.py`: una mano simulada hace cada gesto en 60 posiciones, y cada uno justo después de otro, y
   dice cuántas veces sale bien. Pásalo antes y después de tocar `gestos.py`: `banco.py todo -r 4`. Con `--manos 100`
   usa otras manos: si solo mejora con las de siempre, no ha mejorado.
@@ -134,6 +139,11 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 ## Cosas aprendidas
 
+- **El corazón tapado.** En dos grabaciones, con el pulgar y el corazón pegados, MediaPipe los veía juntos el 60 % de
+  las veces y la red que mira la imagen, en torno al 90 %, siempre con la grabación que no había visto. En
+  clics, que es lo que importa, la mejora es pequeña y con tan pocas grabaciones aún no es segura. Con el
+  índice MediaPipe ya acierta más que ella, así que ahí no opina. Pasarle la imagen más clara, con más contraste,
+  girada o ampliada no mejora nada.
 - **Ocultar sin `hide()`.** En una ventana de Electron que no coge el foco, tras `hide()` y volver a mostrarla se queda
   escondida la pieza que recibe el ratón (`Chrome_RenderWidgetHostHWND`), y Windows se come todos los clics. Los
   botones se iluminaban, pero no respondían. Ahora se vuelve transparente.

@@ -13,6 +13,7 @@ import numpy as np
 from aviso import explicar
 from cara import Cara
 from gestos import ESTIRADO, Control, Turno, _postura, analizar
+from contacto import LADO, Contacto, recortar
 from grabacion import Grabadora, leer
 from musica import Musica, sin_marco
 from puntero import Suavizador
@@ -814,6 +815,42 @@ class Grabar(unittest.TestCase):
             self.assertEqual(g.estado["sesiones"], 1)
             g.borrar()
             self.assertEqual((g.estado["sesiones"], list(g.carpeta.iterdir())), (0, []))
+
+
+class SeTocan(unittest.TestCase):
+    """El modelo entrenado es de cada uno y puede no estar: aquí se prueba lo que se hace con su opinión."""
+
+    def juzgar(self, opinion, **medida):
+        m = mano(TODOS, pulgar=True, **medida)
+        Contacto({}).juzgar(m, opinion, 0)
+        return m
+
+    def test_si_lo_ve_claro_manda_la_imagen(self):
+        si, no, duda = (self.juzgar(o) for o in (5, -5, 0.3))
+        self.assertLess(si["pinzas"]["corazon"], 0.2)
+        self.assertEqual(si["postura"], "libre")
+        self.assertEqual(duda["pinzas"], mano(TODOS, pulgar=True)["pinzas"])
+        self.assertGreaterEqual(no["pinzas"]["corazon"], 0.4)
+        abierta = tuple(d for d in NUDILLOS if d != "corazon")
+        m = mano(abierta, pinza="corazon")
+        Contacto({}).juzgar(m, -5, 0)
+        self.assertGreaterEqual(m["pinzas"]["corazon"], 0.4)
+
+    def test_el_recorte_no_cambia_al_girar_la_mano(self):
+        gris = cv2.GaussianBlur(np.random.default_rng(0).integers(0, 255, (400, 400), dtype=np.uint8), (0, 0), 6)
+        p = np.full((21, 2), 200.0)
+        p[0], p[9], p[12], p[4] = (200, 300), (200, 200), (195, 150), (205, 150)
+        girada = cv2.rotate(gris, cv2.ROTATE_90_CLOCKWISE)
+        q = np.stack([399 - p[:, 1], p[:, 0]], 1)
+        a, b = recortar(gris, p, False, 0.6), recortar(girada, q, False, 0.6)
+        self.assertEqual(a.shape, (LADO, LADO))
+        self.assertLess(np.abs(a.astype(int) - b).mean(), 3)
+
+    def test_con_los_dedos_en_el_borde_no_falla(self):
+        p = np.zeros((21, 2))
+        p[9] = (0, 90)
+        for donde in ((0, 0), (399, 399), (-80, 900)):
+            self.assertEqual(recortar(np.zeros((400, 400), np.uint8), p + donde, True, 0.8).shape, (LADO, LADO))
 
 
 class PruebasMusica(unittest.TestCase):

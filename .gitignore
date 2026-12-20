@@ -13,3 +13,6 @@ instalar/salida/
 *.key
 claves*
 grabaciones/
+
+# Aprendido de las manos de quien lo usa
+modelos/contacto.npz
