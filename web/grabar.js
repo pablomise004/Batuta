@@ -8,7 +8,7 @@ const PREPARARSE = 3000;
 const GIRA = "Sin soltar, gira la mano y muévela despacio.";
 const GIRA_CASI = "Que no lleguen a tocarse. Gira la mano y muévela despacio.";
 
-const PASOS = [
+const TODO = [
   { etiqueta: "indice-junto", corto: "Pulgar e índice juntos", titulo: "Junta pulgar e índice", texto: GIRA, dura: 9, dibujo: { pinza: "indice", quieta: true } },
   { etiqueta: "indice-casi", corto: "Casi juntos", titulo: "Casi juntos: medio dedo de hueco", texto: GIRA_CASI, dura: 9, dibujo: { pinza: "indice", quieta: true, hueco: 10 } },
   { etiqueta: "indice-separado", corto: "Separados", titulo: "Sepáralos dos o tres dedos", texto: "Gira la mano y muévela despacio.", dura: 6, dibujo: { pinza: "indice", quieta: true, hueco: 24 } },
@@ -21,6 +21,29 @@ const PASOS = [
   { etiqueta: "clic", corto: "Clics al ritmo", titulo: "Clics al ritmo del sonido", texto: "Junta con el agudo y separa con el grave.", dura: 10, ritmo: 800, dibujo: { pinza: "indice" } },
   { etiqueta: "derecho", corto: "Clics derechos al ritmo", titulo: "Ahora con el corazón y la mano abierta", texto: "Junta pulgar y corazón con el agudo y separa con el grave.", dura: 14, ritmo: 800, dibujo: { pinza: "corazon" } },
 ];
+
+// Solo scroll: lo que falla no es moverlo sino pararlo, así que cada orden lleva detrás su «quieto». Las órdenes hablan de
+// lo que se ve en la pantalla y no de los dedos: cada uno los mueve hacia donde tenga puesto el scroll.
+const DOS = { fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" };
+const QUIETO = (s) => ["quieto", "Quieto", s];
+const SIGUIENTE = [["siguiente", "Siguiente vídeo", 0.9], QUIETO(1.7)], ANTERIOR = [["anterior", "Vídeo anterior", 0.9], QUIETO(1.7)];
+const SCROLL = [
+  { etiqueta: "scroll-quieto", corto: "Dedos listos, sin mover", titulo: "Pon los dos dedos, sin mover nada", texto: "Índice y corazón estirados y la mano cómoda, como esperando.", dura: 5, dibujo: { ...DOS, flechas: null } },
+  { etiqueta: "scroll-video", corto: "Vídeos de uno en uno", titulo: "Como en TikTok: un vídeo cada vez", texto: "Haz el gesto y vuelve a tu postura, como te salga.", dibujo: DOS,
+    ordenes: [SIGUIENTE, SIGUIENTE, SIGUIENTE, ANTERIOR, SIGUIENTE, SIGUIENTE, ANTERIOR, ANTERIOR, SIGUIENTE, SIGUIENTE].flat() },
+  { etiqueta: "scroll-poco", corto: "Un poquito", titulo: "Como leyendo: solo unas líneas", texto: "Muévelo un poco y quédate quieto.", dibujo: DOS,
+    ordenes: [["baja", "Baja un poco", 1.2], QUIETO(1.8), ["baja", "Baja un poco", 1.2], QUIETO(1.8), ["sube", "Sube un poco", 1.2], QUIETO(1.8), ["baja", "Baja un poco", 1.2], QUIETO(1.8)] },
+  { etiqueta: "scroll-largo", corto: "Seguido, y parar", titulo: "Como en una página larga", texto: "Sin parar hasta que diga «quieto».", dibujo: DOS,
+    ordenes: [["baja", "Baja sin parar", 3], QUIETO(2.5), ["sube", "Sube sin parar", 3], QUIETO(2.5), ["baja", "Baja muy rápido", 2.5], QUIETO(2.5)] },
+  { etiqueta: "scroll-cambio", corto: "Cambiar de sentido", titulo: "Baja y, sin parar, sube", texto: "Cambia de sentido en cuanto lo diga.", dibujo: DOS,
+    ordenes: [["baja", "Baja", 2], ["sube", "Ahora sube", 2], QUIETO(2), ["sube", "Sube", 2], ["baja", "Ahora baja", 2], QUIETO(2)] },
+  { etiqueta: "scroll-dejar", corto: "Dejarlo y apuntar", titulo: "Baja y luego ponte a apuntar", texto: "Al decirlo, deja solo el índice, como para mover el cursor.", dibujo: DOS,
+    ordenes: [["baja", "Baja", 1.8], ["apuntar", "Apunta", 2], ["baja", "Baja", 1.8], ["apuntar", "Apunta", 2], ["sube", "Sube", 1.8], ["apuntar", "Apunta", 2]] },
+];
+for (const p of SCROLL) p.dura ??= p.ordenes.reduce((s, o) => s + o[2], 0);
+
+const soloScroll = new URLSearchParams(location.search).get("solo") === "scroll";
+const PASOS = soloScroll ? SCROLL : TODO;
 const TOTAL = PASOS.reduce((s, p) => s + p.dura, 0);
 
 const HUESOS = [["pulgar", 0, 1, 2, 3, 4], ["indice", 5, 6, 7, 8], ["corazon", 9, 10, 11, 12], ["anular", 13, 14, 15, 16], ["menique", 17, 18, 19, 20]];
@@ -28,7 +51,7 @@ const COLORES = Object.fromEntries(HUESOS.map(([d]) => [d, getComputedStyle(docu
 
 const filas = PASOS.map((p) => {
   const li = document.createElement("li");
-  li.innerHTML = `${p.corto}<span>${p.dura} s</span>`;
+  li.innerHTML = `${p.corto}<span>${Math.round(p.dura)} s</span>`;
   $("pasos").append(li);
   return li;
 });
@@ -118,11 +141,25 @@ function entrar(i) {
   mandar({ etiqueta: null });
   $("orden").hidden = false;
   $("orden").classList.add("prepara");
+  $("orden").classList.remove("quieta");
   $("orden-dibujo").replaceChildren(dibujarGesto(p.dibujo));
   $("orden-titulo").textContent = p.titulo;
   $("orden-texto").textContent = p.texto;
   filas.forEach((f, n) => { f.classList.toggle("ahora", n === i); f.classList.toggle("hecho", n < i); });
   filas[i].scrollIntoView({ block: "nearest" });
+}
+
+/** Dice la orden que toca: aguda la que pide mover, grave la que pide parar. */
+function seguirOrdenes(p) {
+  let fin = 0;
+  const cual = p.ordenes.findIndex(([, , s]) => paso.lleva < (fin += s * 1000));
+  if (cual < 0 || cual === paso.orden) return;
+  paso.orden = cual;
+  const [nombre, titulo] = p.ordenes[cual];
+  pitar(nombre === "quieto" ? 440 : 880);
+  $("orden-titulo").textContent = titulo;
+  $("orden").classList.toggle("quieta", nombre === "quieto");
+  mandar({ etiqueta: `${p.etiqueta}-${nombre}` });
 }
 
 function avanzar() {
@@ -144,13 +181,14 @@ function avanzar() {
       $("orden-titulo").textContent = junta ? "Junta" : "Separa";
       mandar({ etiqueta: p.etiqueta + (junta ? "-junto" : "-suelto") });
     }
+    if (p.ordenes) seguirOrdenes(p);
   }
   if (paso.lleva < total) return requestAnimationFrame(avanzar);
   if (paso.fase === "graba") entrar(paso.i + 1);
   else {
     Object.assign(paso, { fase: "graba", lleva: 0 });
     $("orden").classList.remove("prepara");
-    if (!p.ritmo) { pitar(660); mandar({ etiqueta: p.etiqueta }); }
+    if (!p.ritmo && !p.ordenes) { pitar(660); mandar({ etiqueta: p.etiqueta }); }
   }
   requestAnimationFrame(avanzar);
 }
@@ -170,7 +208,7 @@ function acabar() {
   filas.forEach((f) => f.classList.add("hecho"));
   pitar(660); setTimeout(() => pitar(990, 0.2), 130);
   $("empezar").textContent = "Grabar otra vez";
-  $("resumen").textContent = "Guardado. Una segunda vez con menos luz o algo más lejos ayuda mucho.";
+  $("resumen").textContent = soloScroll ? "Guardado. Ya está: con una vez basta." : "Guardado. Una segunda vez con menos luz o algo más lejos ayuda mucho.";
 }
 
 $("empezar").onclick = () => {
@@ -193,6 +231,14 @@ $("borrar").onclick = () => {
   seguro = setTimeout(() => { seguro = 0; $("borrar").textContent = "Borrar lo grabado"; }, 3000);
 };
 
+if (soloScroll) {
+  document.title = "Batuta · Grabar el scroll";
+  document.querySelector("h1").textContent = "Grabar el scroll";
+  $("portada-titulo").textContent = "Enséñale cómo haces scroll";
+  $("portada-texto").textContent = "Con esto podrá aprender cuándo quieres parar.";
+}
+$("otra").textContent = soloScroll ? "Grabar todos los gestos" : "Grabar solo el scroll";
+$("otra").href = soloScroll ? "/web/grabar.html" : "/web/grabar.html?solo=scroll";
 $("resumen").textContent = `Son unos ${Math.round((TOTAL + PASOS.length * 3) / 60)} minutos. Ponte como cuando usas Batuta, y mira la pantalla o escucha el sonido.`;
 conectar();
 // Sin la página delante no se puede seguir el guion, y lo grabado llevaría el nombre que no es

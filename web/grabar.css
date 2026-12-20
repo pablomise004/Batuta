@@ -1,5 +1,6 @@
 /* La página de grabar: lo demás es de estilo.css */
 .ancho { width: 100%; }
+a.ancho { display: block; text-align: center; }
 .nota + .ancho { margin-top: 10px; }
 
 .orden {
@@ -12,6 +13,7 @@
 .orden .mano .borde { stroke: var(--panel); }
 .orden b { display: block; font-size: 27px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
 .orden p { margin-top: 4px; color: var(--texto2); font-size: 17px; }
+.orden.quieta b { color: var(--texto2); }
 .orden.prepara b { color: var(--acento); }
 #cuenta { min-width: 1.4em; font-size: 44px; font-weight: 700; text-align: right; }
 #avance { position: absolute; inset: auto 0 0; height: 5px; background: var(--indice); transform: scaleX(0); transform-origin: left; }

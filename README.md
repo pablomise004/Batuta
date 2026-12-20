@@ -69,7 +69,7 @@ solo los puntos de la mano y los gestos, ninguna imagen.
 
 **Grabar mi mano** (en el visor) es lo único que guarda imágenes, y solo cuando tú le das a empezar. Va diciendo qué
 hacer con los dedos durante dos minutos y guarda recortes de la mano en `grabaciones/`, para enseñar a Batuta cuándo
-se tocan de verdad. No salen del ordenador, no se suben al repositorio, y se borran desde la misma página.
+se tocan de verdad. Desde ahí, **Grabar solo el scroll** pide moverlo y pararlo a la voz de ya, para ajustar cuándo debe pararse. No salen del ordenador, no se suben al repositorio, y se borran desde la misma página.
 
 Fuera de eso, la imagen no se guarda, y nunca sale del ordenador. Al cerrar la página, la cámara se apaga a los 4 s.
 
