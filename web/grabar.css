@@ -1,0 +1,31 @@
+/* La página de grabar: lo demás es de estilo.css */
+.ancho { width: 100%; }
+.nota + .ancho { margin-top: 10px; }
+
+.orden {
+  position: relative; overflow: hidden;
+  display: grid; grid-template-columns: 110px 1fr auto; align-items: center; gap: 16px;
+  padding: 10px 22px 14px 12px; border-radius: 12px;
+  background: var(--panel);
+}
+.orden .mano { width: 110px; height: 110px; }
+.orden .mano .borde { stroke: var(--panel); }
+.orden b { display: block; font-size: 27px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; }
+.orden p { margin-top: 4px; color: var(--texto2); font-size: 17px; }
+.orden.prepara b { color: var(--acento); }
+#cuenta { min-width: 1.4em; font-size: 44px; font-weight: 700; text-align: right; }
+#avance { position: absolute; inset: auto 0 0; height: 5px; background: var(--indice); transform: scaleX(0); transform-origin: left; }
+.prepara #avance { background: var(--acento); }
+
+.pasos { display: grid; gap: 2px; list-style: none; }
+.pasos li {
+  display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 10px;
+  padding: 6px 10px; border-radius: 8px; color: var(--texto2);
+  transition: background 180ms, color 180ms;
+}
+.pasos li::before { content: ""; width: 12px; height: 12px; border-radius: 4px; background: #3a3a3a; transition: background 180ms; }
+.pasos li.ahora { background: var(--panel2); color: var(--texto); }
+.pasos li.ahora::before { background: var(--acento); }
+.pasos li.hecho { color: var(--texto); }
+.pasos li.hecho::before { background: var(--indice); }
+.pasos span { font-size: 13px; }

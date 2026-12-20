@@ -17,6 +17,11 @@ Copy-Item "$batuta\*.py" $codigo -Exclude pruebas.py
 Copy-Item "$batuta\web\*" "$codigo\web" -Recurse -Force
 Copy-Item "$batuta\modelos\*" "$codigo\modelos" -Force
 Copy-Item "$batuta\isla\principal.js", "$batuta\isla\puente.js", "$batuta\isla\bandeja.ico" "$app\app"
+# Con que nombre y dibujo salen sus notificaciones (igual que en batuta.nsi)
+$avisos = 'HKCU:\Software\Classes\AppUserModelId\Batuta'
+New-Item $avisos -Force | Out-Null
+Set-ItemProperty $avisos DisplayName 'Batuta'
+Set-ItemProperty $avisos IconUri "$codigo\web\batuta.png"
 # Lo ya compilado no mira si el codigo ha cambiado: hay que quitarlo
 if (Test-Path "$codigo\__pycache__") { Remove-Item "$codigo\__pycache__" -Recurse -Force }
 $iguales = (Get-FileHash "$batuta\web\isla.js").Hash -eq (Get-FileHash "$codigo\web\isla.js").Hash

@@ -2,6 +2,7 @@
 
     icono.py fichero.ico            el de la aplicación
     icono.py fichero.ico bandeja    el de junto al reloj: sin baldosa, y con menos detalle para que se lea a 16 píxeles
+    icono.py fichero.png bandeja    el mismo, para la isla y las notificaciones
 """
 
 import sys
@@ -62,4 +63,8 @@ def dibujar(bandeja=False):
 
 
 if __name__ == "__main__":
-    dibujar("bandeja" in sys.argv[2:]).save(sys.argv[1], sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
+    icono = dibujar("bandeja" in sys.argv[2:])
+    if sys.argv[1].endswith(".png"):
+        icono.resize((192, 192), Image.LANCZOS).save(sys.argv[1])
+    else:
+        icono.save(sys.argv[1], sizes=[(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)])

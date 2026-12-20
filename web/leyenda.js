@@ -74,12 +74,15 @@ function dibujarGesto(g) {
   }
   const svg = document.createElementNS(SVG, "svg");
   svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("class", "mano");
   svg.setAttribute("aria-hidden", "true");
   const fuera = g.fuera ?? [];
   const movibles = g.pinza ? ["pulgar", g.pinza] : [];
+  // `hueco`: los dedos de la pinza no llegan a tocarse
+  const apartar = (puntos, dedo) => puntos.map(([x, y], i) => [x, y + (dedo === "pulgar" ? 1 : -0.5) * (g.hueco ?? 0) * (i / 2)]);
   const sitio = (dedo) =>
     movibles.includes(dedo)
-      ? MANO.pinza[g.pinza][dedo]
+      ? apartar(MANO.pinza[g.pinza][dedo], dedo)
       : MANO[fuera.includes(dedo) ? "estirado" : "doblado"][dedo];
 
   const dedo = (nombre) => {
@@ -117,12 +120,13 @@ function animar(linea, nombre, cerrado, g) {
 }
 
 const tarjetas = {};
-for (const g of LEYENDA) {
+const cajaLeyenda = document.getElementById("leyenda"); // en la página de grabar no está
+for (const g of cajaLeyenda ? LEYENDA : []) {
   const li = document.createElement("li");
   const texto = document.createElement("div");
   texto.innerHTML = `<b>${g.nombre}</b><p>${g.como}</p>`;
   li.append(dibujarGesto(g), texto);
-  document.getElementById("leyenda").append(li);
+  cajaLeyenda.append(li);
   tarjetas[g.id] = li;
 }
 

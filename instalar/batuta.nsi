@@ -3,6 +3,8 @@ Unicode true
 !include "MUI2.nsh"
 
 !define CLAVE "Software\Microsoft\Windows\CurrentVersion\Uninstall\Batuta"
+; Con qué nombre y dibujo salen sus notificaciones
+!define AVISOS "Software\Classes\AppUserModelId\Batuta"
 
 Name "Batuta"
 OutFile "salida\Instalar Batuta.exe"
@@ -48,6 +50,8 @@ Section
   WriteUninstaller "$INSTDIR\Desinstalar Batuta.exe"
   CreateShortCut "$SMPROGRAMS\Batuta.lnk" "$INSTDIR\Batuta.exe"
   CreateShortCut "$DESKTOP\Batuta.lnk" "$INSTDIR\Batuta.exe"
+  WriteRegStr HKCU "${AVISOS}" "DisplayName" "Batuta"
+  WriteRegStr HKCU "${AVISOS}" "IconUri" "$INSTDIR\resources\motor\codigo\web\batuta.png"
   WriteRegStr HKCU "${CLAVE}" "DisplayName" "Batuta"
   WriteRegStr HKCU "${CLAVE}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${CLAVE}" "Publisher" "Batuta"
@@ -68,6 +72,7 @@ Section "Uninstall"
   Delete "$DESKTOP\Batuta.lnk"
   RMDir /r "$LOCALAPPDATA\Programs\Batuta"
   DeleteRegKey HKCU "${CLAVE}"
+  DeleteRegKey HKCU "${AVISOS}"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Batuta"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Batuta"
 SectionEnd

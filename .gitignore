@@ -12,3 +12,4 @@ instalar/salida/
 .env.*
 *.key
 claves*
+grabaciones/

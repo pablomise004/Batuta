@@ -2,8 +2,10 @@
 
 import base64
 import io
+import tempfile
 import types
 import unittest
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -11,6 +13,7 @@ import numpy as np
 from aviso import explicar
 from cara import Cara
 from gestos import ESTIRADO, Control, Turno, _postura, analizar
+from grabacion import Grabadora, leer
 from musica import Musica, sin_marco
 from puntero import Suavizador
 from raton import Raton
@@ -790,6 +793,27 @@ class ClicDerecho(unittest.TestCase):
             a, t = pasar(c, mano(abierta, pinza=dedo), t, 0.17)
             b, t = pasar(c, mano(TODOS, pulgar=True), t, 0.5)
             self.assertEqual((sin_mover(a), sin_mover(b)), ([("clic", boton)], []))
+
+
+class Grabar(unittest.TestCase):
+    def test_guarda_solo_lo_que_tiene_nombre_y_se_borra(self):
+        imagen = np.random.default_rng(0).integers(0, 255, (720, 1280, 3), dtype=np.uint8)
+        vista = {"caja": (0.4, 0.3, 0.6, 0.7), "lado": "derecha", "medida": mano(("indice",)), "mundo": mano()["puntos"]}
+        with tempfile.TemporaryDirectory() as sitio:
+            g = Grabadora(Path(sitio) / "grabaciones")
+            g.foto(imagen, vista, 0)
+            g.empezar()
+            for etiqueta, vale in (("palma", vista), (None, vista), ("../malo", vista), ("puno", None)):
+                g.etiquetar(etiqueta)
+                g.foto(imagen, vale, 1)
+            g.terminar()
+            fotos = list(leer(next(g.carpeta.iterdir())))
+            self.assertEqual([(d["etiqueta"], d["puntos"] is None) for d, _ in fotos], [("palma", False), ("puno", True)])
+            x0, y0, x1, y1 = fotos[0][0]["caja"]
+            self.assertEqual(fotos[0][1].shape, (y1 - y0, x1 - x0, 3) if y1 - y0 <= 480 else fotos[0][1].shape)
+            self.assertEqual(g.estado["sesiones"], 1)
+            g.borrar()
+            self.assertEqual((g.estado["sesiones"], list(g.carpeta.iterdir())), (0, []))
 
 
 class PruebasMusica(unittest.TestCase):

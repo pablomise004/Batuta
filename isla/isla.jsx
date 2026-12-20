@@ -32,9 +32,9 @@ const TRAZOS = {
   ocultar: <path d="M4 19.500h16M12 4v10.500M7.500 10.500l4.500 4.500 4.500-4.500" />,
   salir: <path d="M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0" />,
   musica: <path d="M9 17.5V6l9-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM18 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" />,
-  batuta: <path d="M5 19 19.500 4.500M5 19l-1.200.2a1.600 1.600 0 0 1 .2-1.200l3-2.500 1 1z" />,
 };
-const Dibujo = ({ de }) => <svg viewBox="0 0 24 24" aria-hidden="true">{TRAZOS[de]}</svg>;
+// La batuta es la del icono de la aplicación (la hace instalar/icono.py)
+const Dibujo = ({ de }) => de === "batuta" ? <img className="batuta" src="/web/batuta.png" alt="" /> : <svg viewBox="0 0 24 24" aria-hidden="true">{TRAZOS[de]}</svg>;
 
 // ── Qué se dice en cada situación ──
 

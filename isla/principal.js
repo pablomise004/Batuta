@@ -13,6 +13,7 @@ const SIN_BATUTA = 6000; // si Batuta no contesta en este tiempo, la ventana se 
 const INSTALADA = app.isPackaged;
 const DATOS = INSTALADA ? path.join(app.getPath("appData"), "Batuta") : path.join(__dirname, ".datos");
 app.setPath("userData", DATOS);
+app.setAppUserModelId("Batuta"); // el nombre que sale en las notificaciones
 
 let ventana;
 let visto = Date.now() + (INSTALADA ? 120000 : 0); // el motor tarda unos segundos en estar listo, y más con el ordenador recién encendido
@@ -59,7 +60,7 @@ function mostrar() {
   clearTimeout(escondiendo);
   oculta = false;
   recordar({ oculta });
-  ventana.showInactive();
+  ventana.setOpacity(1);
   ventana.webContents.send("oculta", false);
   pintarBandeja();
 }
@@ -70,7 +71,8 @@ function ocultar() {
   ventana.webContents.send("oculta", true);
   ventana.setIgnoreMouseEvents(true);
   encima = false;
-  escondiendo = setTimeout(() => ventana.isDestroyed() || ventana.hide(), 260); // lo que tarda en subir
+  // Transparente, sin `hide()`: al volver a mostrarla, la ventana se comía todos los clics
+  escondiendo = setTimeout(() => ventana.isDestroyed() || ventana.setOpacity(0), 260); // lo que tarda en subir
   if (!recuerdo.avisado) bandeja.displayBalloon({ title: "Batuta sigue aquí", content: "Pulsa su icono, junto al reloj, para volver a ver la isla.", iconType: "none" });
   recordar({ oculta, avisado: true });
   pintarBandeja();
@@ -137,7 +139,8 @@ function crear() {
   });
   ventana.setAlwaysOnTop(true, "screen-saver");
   ventana.setIgnoreMouseEvents(true); // los clics la atraviesan salvo en la isla (ver `mirarCursor`)
-  ventana.once("ready-to-show", () => oculta || ventana.showInactive());
+  if (oculta) ventana.setOpacity(0);
+  ventana.once("ready-to-show", () => ventana.showInactive());
   ventana.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   ventana.webContents.on("will-navigate", (e) => e.preventDefault());
   ventana.webContents.on("did-fail-load", () => setTimeout(cargar, 300)); // Batuta aún está arrancando

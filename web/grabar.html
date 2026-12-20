@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batuta · Grabar mi mano</title>
+<link rel="icon" href="/web/batuta.png">
+<link rel="stylesheet" href="/web/estilo.css">
+<link rel="stylesheet" href="/web/grabar.css">
+</head>
+<body data-camara="apagada">
+<header>
+  <h1>Grabar mi mano</h1>
+  <p id="estado" role="status">Conectando…</p>
+  <a class="boton suave" href="/">Volver</a>
+</header>
+
+<main>
+  <section class="escena" aria-label="Lo que ve la cámara">
+    <div class="marco">
+      <canvas id="lienzo" width="1280" height="720"></canvas>
+      <div class="portada">
+        <p id="portada-titulo">Enséñale tu mano a Batuta</p>
+        <p id="portada-texto">Con esto podrá aprender cuándo se tocan tus dedos de verdad.</p>
+        <button id="encender" class="boton" disabled>Encender cámara</button>
+      </div>
+    </div>
+    <div id="orden" class="orden" role="status" hidden>
+      <div id="orden-dibujo"></div>
+      <div><b id="orden-titulo"></b><p id="orden-texto"></p></div>
+      <span id="cuenta"></span>
+      <i id="avance"></i>
+    </div>
+    <p class="nota">Se guardan recortes de tu mano, y lo que haya justo detrás. Se quedan en este ordenador, y los puedes borrar aquí cuando quieras.</p>
+  </section>
+
+  <aside>
+    <section>
+      <button id="empezar" class="boton ancho" disabled>Empezar</button>
+      <p id="resumen" class="nota">Son unos dos minutos. Ponte como cuando usas Batuta.</p>
+    </section>
+    <section><ol id="pasos" class="pasos"></ol></section>
+    <section>
+      <p id="guardado" class="nota"></p>
+      <button id="borrar" class="boton suave ancho" disabled>Borrar lo grabado</button>
+    </section>
+  </aside>
+</main>
+<script src="/web/leyenda.js"></script>
+<script src="/web/grabar.js"></script>
+</body>
+</html>

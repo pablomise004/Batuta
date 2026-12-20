@@ -20,6 +20,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
+from grabacion import Grabadora
 from motor import Motor
 from musica import Musica
 
@@ -29,6 +30,7 @@ ISLA = Path(__file__).parent / "isla"
 # Instalada como aplicación, lo tuyo se guarda aparte para que no se pierda al actualizarla
 DATOS = Path(os.environ.get("BATUTA_DATOS") or Path(__file__).parent)
 FALLOS = DATOS / "fallos"
+GRABACIONES = DATOS / "grabaciones"
 AJUSTES = DATOS / "ajustes.json"
 # La cámara viaja por aquí: solo se acepta a esta página, en este ordenador.
 # Sin esta comprobación, cualquier web abierta en el navegador podría conectarse.
@@ -115,6 +117,7 @@ async def canal(peticion):
             await ws.send_bytes(de_isla if es_isla else difusor.completo)
 
     tarea = asyncio.create_task(enviar())
+    graba = False  # si es esta página la que está grabando
     try:
         async for msg in ws:
             if msg.type != WSMsgType.TEXT:
@@ -135,6 +138,13 @@ async def canal(peticion):
                 motor.con_mini = orden["imagen"]
             if es_isla and isinstance(orden.get("musica"), str):
                 musica.ordenar(orden["musica"], orden.get("valor"))
+            if orden.get("grabar") in ("empezar", "terminar", "borrar"):
+                graba = orden["grabar"] == "empezar"
+                if graba:
+                    motor.usar_raton(False)
+                await asyncio.to_thread(getattr(motor.grabadora, orden["grabar"]))
+            if graba and "etiqueta" in orden:
+                motor.grabadora.etiquetar(orden["etiqueta"])
             if orden.get("fallo") is True:
                 await asyncio.to_thread(motor.guardar_reciente, FALLOS)
             if orden.get("cerrar") is True:
@@ -146,6 +156,8 @@ async def canal(peticion):
             motor.con_isla = motor.con_mini = False
         else:
             motor.visores -= 1
+        if graba:  # se ha cerrado la página a medias
+            await asyncio.to_thread(motor.grabadora.terminar)
         if not difusor.avisos:
             asyncio.get_running_loop().call_later(ESPERA_SIN_NADIE, apagar_si_nadie, difusor, motor)
     return ws
@@ -230,7 +242,7 @@ def main():
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 
     difusor = Difusor()
-    motor = Motor(difusor.publicar, camara=op.camara, fotos=op.fotos)
+    motor = Motor(difusor.publicar, camara=op.camara, fotos=op.fotos, grabadora=Grabadora(GRABACIONES))
     leer_ajustes(motor)
     difusor.poner({"camara": "apagada", "raton": False, "ajustes": motor.ajustes})
     app = web.Application(middlewares=[solo_local])

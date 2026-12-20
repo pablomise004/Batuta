@@ -65,7 +65,11 @@ ilumina: abre la mano, vuelve al centro y sigue. Los ajustes se guardan en `ajus
 **Ha fallado algo** guarda en `fallos/` el último minuto de gestos, para poder repetirlo y corregirlo:
 solo los puntos de la mano y los gestos, ninguna imagen.
 
-La imagen no se guarda ni sale del ordenador. Al cerrar la página, la cámara se apaga a los 4 s.
+**Grabar mi mano** (en el visor) es lo único que guarda imágenes, y solo cuando tú le das a empezar. Va diciendo qué
+hacer con los dedos durante dos minutos y guarda recortes de la mano en `grabaciones/`, para enseñar a Batuta cuándo
+se tocan de verdad. No salen del ordenador, no se suben al repositorio, y se borran desde la misma página.
+
+Fuera de eso, la imagen no se guarda, y nunca sale del ordenador. Al cerrar la página, la cámara se apaga a los 4 s.
 
 ## Instalar y actualizar
 
@@ -91,6 +95,7 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 - `motor.py`: cámara → MediaPipe → gestos → ratón, en su propio hilo.
 - `gestos.py`: la geometría y los tiempos. Aquí se ajusta la sensibilidad (constantes de arriba).
+- `grabacion.py`: guarda los recortes de **Grabar mi mano**, y `leer()` los recupera.
 - `puntero.py`: rellena el movimiento del cursor entre fotogramas (previsión + muelle).
 - `cara.py`: no deja que la cara, el cuello o una sombra cuenten como mano.
 - `ajustes_camara.py`: mantiene la cámara a 30 fps con poca luz.
@@ -129,6 +134,9 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 ## Cosas aprendidas
 
+- **Ocultar sin `hide()`.** En una ventana de Electron que no coge el foco, tras `hide()` y volver a mostrarla se queda
+  escondida la pieza que recibe el ratón (`Chrome_RenderWidgetHostHWND`), y Windows se come todos los clics. Los
+  botones se iluminaban, pero no respondían. Ahora se vuelve transparente.
 - **Dedos tapados.** Cuando un dedo tapa a otro, MediaPipe se inventa dónde está el que no ve. Para
   elegir el dedo de una pinza se mira también cuál está doblado, y se puede rectificar al momento. De
   lado falla más: la etiqueta avisa.

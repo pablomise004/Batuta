@@ -131,10 +131,11 @@ class Fotos:
 
 
 class Motor(threading.Thread):
-    def __init__(self, al_publicar, camara=0, fotos=None):
+    def __init__(self, al_publicar, camara=0, fotos=None, grabadora=None):
         super().__init__(daemon=True)
         self._al_publicar = al_publicar
         self._indice, self._fotos = camara, fotos
+        self.grabadora = grabadora
         self._encendida = threading.Event()
         self._raton_activo = False
         # Buscar una sola mano tarda la mitad, así que la otra solo se busca cuando la que manda
@@ -241,7 +242,8 @@ class Motor(threading.Thread):
                 self._puntero.soltar_todo()
 
     def _publicar(self, estado, jpg=b"", mini=b""):
-        self._al_publicar({"ajustes": self.ajustes, **estado}, jpg, mini)
+        grabacion = {"grabacion": self.grabadora.estado} if self.grabadora and self.visores else {}
+        self._al_publicar({"ajustes": self.ajustes, **grabacion, **estado}, jpg, mini)
 
     def _sesion(self):
         self._publicar({"camara": "abriendo", "raton": False})
@@ -298,6 +300,8 @@ class Motor(threading.Thread):
             valen = self._cara.es_de_verdad([(m["centro"], m["medida"]["palma"] * alto, m["caja"]) for m in manos])
             manos = [m for m, vale in zip(manos, valen) if vale]
             principal = self._turno.elegir(manos, t_foto, self._control)
+            if self.grabadora and self.grabadora.activa:
+                self.grabadora.foto(imagen, principal, t_foto)
             if principal is not None:
                 solo = None
                 # La que manda va la primera: es con la que se queda el detector de una sola
