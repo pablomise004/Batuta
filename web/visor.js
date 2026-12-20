@@ -20,6 +20,7 @@ const GESTOS = {
   pinza_indice: ["Clic izquierdo", "El clic se da al separar los dedos. Si mantienes, podrás arrastrar."],
   arrastrar: ["Arrastrar", "Mueve la mano. Separa los dedos para soltar."],
   pinza_corazon: ["Clic derecho", "Pulgar y corazón juntos."],
+  perilla: ["Volumen", "Gira la mano: a la derecha sube y a la izquierda baja."],
   pinza_anular: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
   pinza_menique: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
   dos: ["Scroll", "La página sigue a tus dedos, como en el móvil. Cuanto más los muevas, más rápido. Vuelve al centro para parar."],
@@ -310,7 +311,7 @@ function dibujarMano(m, e, ahora) {
       g.fillText(i, x + grosor * 2.4, y);
     });
   }
-  const gesto = m.principal ? GESTOS[e.gesto][0] : e.manos.some((o) => o.principal) ? "En espera" : "Esperando a la otra";
+  const gesto = m.principal ? GESTOS[e.gesto][0] : e.manda && m.lado !== e.manda ? "No manda" : e.manos.some((o) => o.principal) ? "En espera" : "Esperando a la otra";
   etiqueta(`${gesto} · ${m.lado}, ${cifra(m.confianza * 100)} % segura`, p[0][0], p[0][1] + grosor * 2 + 10);
   g.globalAlpha = 1;
 }

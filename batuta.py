@@ -169,6 +169,8 @@ def cambiar_ajustes(motor, nuevos):
         for k in ("sensibilidad", "suavidad", "rapida", "arrastre", "avisos", "scroll", "firmeza", "movil")
         if isinstance(nuevos.get(k), (int, float)) and math.isfinite(nuevos[k])
     }
+    if isinstance(nuevos.get("mano"), str):
+        valores["mano"] = nuevos["mano"]
     AJUSTES.write_text(json.dumps(motor.ajustar(**valores)), encoding="utf-8")
 
 

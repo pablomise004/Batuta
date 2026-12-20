@@ -71,10 +71,11 @@ const VISTAS = [
 const ISLAS = [{ id: "mini", texto: "Minimizada" }, { id: "entera", texto: "Entera" }];
 const MUSICAS = [{ id: "spotify", texto: "Spotify" }, { id: "todo", texto: "Todo" }, { id: "nada", texto: "No" }];
 const SENTIDOS = [{ id: true, texto: "Como el móvil" }, { id: false, texto: "Como la rueda" }];
+const MANOS = [{ id: "derecha", texto: "Derecha" }, { id: "izquierda", texto: "Izquierda" }, { id: "las dos", texto: "Las dos" }];
 const SI_O_NO = [{ id: true, texto: "Sí" }, { id: false, texto: "No" }];
 const TAMANOS = [{ id: "chico", texto: "Pequeño" }, { id: "grande", texto: "Grande" }];
 
-export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, ajustar, arranque, arrancar }) {
+export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, mano, ajustar, arranque, arrancar }) {
   // Salir pide un segundo clic, para no cerrarla sin querer
   const [seguro, preguntar] = useState(0);
   useEffect(() => {
@@ -106,6 +107,7 @@ export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibuj
           <button key={d} aria-pressed={gustos.datos.includes(d)} onClick={() => alternar(d)}><i />{nombre}</button>
         ))}
       </div>
+      <div className="linea ancha"><h3>Mano que manda</h3><Opciones nombre="Mano que manda" opciones={MANOS} valor={mano} alElegir={(cual) => ajustar({ mano: cual })} /></div>
       <div className="linea ancha"><h3>Scroll</h3><Opciones nombre="Hacia dónde va el scroll" opciones={SENTIDOS} valor={movil} alElegir={(si) => ajustar({ movil: si })} /></div>
       {arranque !== null && (
         <div className="linea"><h3>Arrancar con Windows</h3><Opciones nombre="Arrancar con Windows" opciones={SI_O_NO} valor={arranque} alElegir={arrancar} /></div>

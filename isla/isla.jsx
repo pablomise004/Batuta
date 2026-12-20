@@ -17,6 +17,7 @@ const TRAZOS = {
   subir: <path d="M12 20V5M6 11l6-6 6 6" />,
   bajar: <path d="M12 4v15M6 13l6 6 6-6" />,
   scroll: <path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4" />,
+  volumen: <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9.200a4 4 0 0 1 0 5.600M18 6.500a7.800 7.800 0 0 1 0 11" />,
   pausa: <path d="M9 6v12M15 6v12" />,
   seguir: <path d="M8 5.500v13l10.500-6.500z" />,
   palma: <path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11m0-5.500a1.500 1.500 0 0 1 3 0V11m0-4a1.500 1.500 0 0 1 3 0v7a7 7 0 0 1-7 7c-2.800 0-4.300-1.300-5.400-3.400L3 14.200a1.500 1.500 0 0 1 2.600-1.500L8 15.500" />,
@@ -61,6 +62,7 @@ function contar(e) {
       const v = e.scroll.velocidad;
       return { icono: v > 0 ? "subir" : v < 0 ? "bajar" : "scroll", titulo: v > 0 ? "Subiendo" : v < 0 ? "Bajando" : "Scroll", nota: v ? null : "Mueve los dedos o la mano", tono: "var(--acento)" };
     }
+    case "volumen": return { icono: "volumen", titulo: "Volumen", nota: e.volumen == null ? "Gira la mano" : `${e.volumen} %`, tono: "var(--acento)" };
     case "borde": return { icono: "aviso", titulo: "Te sales de la cámara", nota: `Por ${lado}`, tono: "var(--acento)" };
     case "fuera": return { icono: "aviso", titulo: "Se ha salido la mano", nota: `Por ${lado}`, tono: "var(--acento)" };
     case "cerca": return { icono: "aviso", titulo: "Muy cerca", nota: "Aleja un poco la mano", tono: "var(--acento)" };
@@ -68,7 +70,7 @@ function contar(e) {
     case "canto": return { icono: "palma", titulo: "Mano de lado", nota: "Ponla más de frente", tono: "var(--acento)" };
     case "palma": return { icono: "palma", titulo: "Recolocando", nota: "El cursor espera" };
     case "libre": return { icono: "clic", titulo: "Estira el índice", nota: "Para mover el cursor" };
-    case "sin_mano": return { icono: "palma", titulo: "Sin mano" };
+    case "sin_mano": return { icono: "palma", titulo: "Sin mano", nota: e.manda && e.manos?.length ? `Solo manda la ${e.manda}` : null };
     case "pausando": return { icono: "pausa", titulo: "Mantén el puño", nota: "Para pausar", tono: "var(--acento)", carga: espera };
     case "reanudando": return { icono: "seguir", titulo: "Mantén el puño", nota: "Para seguir", tono: "var(--acento)", carga: espera };
     case "pausado": case "sigue_pausado": return { icono: "pausa", titulo: "En pausa" };
@@ -154,7 +156,7 @@ function useVista(e) {
 function useHayMano(e) {
   const vista = useRef(-1e9);
   const ahora = performance.now();
-  if (e.manos?.length && e.aviso.codigo !== "escribiendo") vista.current = ahora;
+  if (e.manos?.some((m) => m.principal || !e.manda || m.lado === e.manda) && e.aviso.codigo !== "escribiendo") vista.current = ahora;
   return ahora - vista.current < (e.aviso?.codigo === "fuera" ? YA_LO_SABES : 1000);
 }
 
@@ -188,6 +190,15 @@ function Texto({ vista }) {
 /** Con el scroll, dónde están los dedos respecto al centro: una gota que se separa de él. Gris, parado. */
 const Palanca = ({ donde, va }) => (
   <div className={`palanca charco ${va ? "va" : ""}`}><i /><i style={{ transform: `translateY(${-donde * 20}px)` }} /></div>
+);
+
+/** La ruedecita del volumen: el arco dice cuánto hay y la marca gira con tu mano. */
+const Ruedecita = ({ nivel }) => (
+  <svg className="ruedecita" viewBox="0 0 48 48" aria-hidden="true">
+    <path className="pista" d="M11.300 36.700a18 18 0 1 1 25.400 0" pathLength="100" />
+    <path className="nivel" d="M11.300 36.700a18 18 0 1 1 25.400 0" pathLength="100" style={{ strokeDashoffset: 100 - nivel }} />
+    <g style={{ transform: `rotate(${nivel * 2.7 - 135}deg)` }}><circle className="tapa" cx="24" cy="24" r="11.500" /><path className="marca" d="M24 15.500v4.500" /></g>
+  </svg>
 );
 
 // ── La isla ──
@@ -339,6 +350,7 @@ function Isla() {
                   <motion.b key={vista.titulo} className="urge" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, filter: quieto ? "none" : "blur(4px)" }} transition={{ duration: 0.16 }}>{vista.titulo}</motion.b>
                 )}
               </AnimatePresence>
+              {vista.icono === "volumen" && e.volumen != null && <b className="cuanto">{e.volumen} %</b>}
               {musica.hay && <><Caratula m={musica} tam={20} /><Ondas suena={musica.suena} /></>}
             </motion.div>
           ) : <motion.div key="entera" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: quieto ? 0 : 0.05 }}>
@@ -359,6 +371,7 @@ function Isla() {
               </AnimatePresence>
             </div>
             {encendida && e.aviso.codigo === "scroll" && <Palanca donde={e.scroll.palanca} va={!!e.scroll.velocidad} />}
+            {encendida && e.aviso.codigo === "volumen" && e.volumen != null && <Ruedecita nivel={e.volumen} />}
             {encendida && musica.hay && abierto !== "botones" && <div className="al-lado"><Caratula m={musica} tam={44} /><Ondas suena={musica.suena} /></div>}
           </div>}
           {musica.hay && !encendida && abierto !== "botones" && <div className="fila sonando"><Caratula m={musica} tam={48} /><Cancion m={musica} /><Ondas suena={musica.suena} /></div>}
@@ -385,7 +398,7 @@ function Isla() {
             initial={{ opacity: 0, y: quieto ? 0 : -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.24, delay: quieto ? 0 : 0.16, ease: SALIDA }}>
             <div className="dentro-panel" ref={dentroPanel}>
-              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} />
+              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} />
             </div>
           </motion.section>
         )}

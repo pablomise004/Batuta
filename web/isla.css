@@ -62,6 +62,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .palanca.va i { background: var(--acento); }
 .palanca i:first-child { scale: 0.75; }
 
+.ruedecita { position: absolute; right: 4px; top: 50%; width: 48px; height: 48px; margin-top: -24px; fill: none; stroke-linecap: round; }
+.ruedecita g { transform-origin: 24px 24px; transition: transform 90ms ease-out; }
+.ruedecita .pista { stroke: #3a3a3a; stroke-width: 3.5; }
+.ruedecita .nivel { stroke: var(--acento); stroke-width: 3.5; stroke-dasharray: 100 200; transition: stroke-dashoffset 90ms ease-out; }
+.ruedecita .tapa { fill: #333; }
+.ruedecita .marca { stroke: var(--texto); stroke-width: 2.5; }
+
 /* ── Minimizada: cuelga del marco de la pantalla ── */
 
 .gota.marco { height: 18px; border-radius: 8px; }
@@ -72,6 +79,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .mini-isla .icono :is(svg, .batuta) { width: 18px; height: 18px; }
 .mini-isla .gotitas { transform: scale(0.55); }
 .urge { font-size: 13px; font-weight: 620; white-space: nowrap; }
+.cuanto { font-size: 13px; font-weight: 620; min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
 .recuadro.chico { border-radius: 8px; }
 .recuadro.chico.punto::before { top: 6px; bottom: 6px; }
 .recuadro.chico.punto::after { left: 6px; right: 6px; }
@@ -97,7 +105,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .cancion small { margin-top: 1px; font-size: 12.5px; color: var(--texto2); }
 .sonando { gap: 12px; padding-right: 8px; }
 .sonando .cancion { max-width: 230px; }
-.al-lado { display: flex; align-items: center; gap: 9px; padding-right: 6px; }
+.al-lado { display: flex; align-items: center; gap: 9px; padding-right: 6px; transition: opacity 140ms ease; }
+.fila:has(> :is(.palanca, .ruedecita)) .al-lado { opacity: 0; } /* les deja su sitio, y así la isla no cambia de tamaño */
+.al-lado + .ruedecita, .ruedecita:has(+ .al-lado) { right: 20px; }
+.palanca:has(+ .al-lado) { right: 33px; }
 
 .tarjeta { display: flex; gap: 14px; width: 400px; }
 .fila + .tarjeta { margin-top: 10px; }

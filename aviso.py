@@ -31,6 +31,7 @@ def explicar(codigo, borde=None, velocidad=0.0):
         "derecho": "Clic derecho",
         "rueda": "Clic de rueda",
         "scroll": "Scroll: subiendo" if velocidad > 0 else "Scroll: bajando" if velocidad < 0 else "Scroll parado: mueve los dedos o la mano",
+        "volumen": "Volumen: gira la mano",
         "borde": f"Te sales por {lado}: abre la mano y vuelve al centro",
         "cerca": "Muy cerca de la cámara: aleja un poco la mano",
         "lejos": "Muy lejos de la cámara: acerca la mano",

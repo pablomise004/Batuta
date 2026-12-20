@@ -20,11 +20,12 @@ El ratón no se mueve hasta que actives **Mover mi ratón**. **F8** lo para desd
 | Mano abierta y juntar pulgar y corazón un instante | Clic derecho |
 | Mano abierta y juntar el pulgar con el anular o el meñique un instante | Clic de la rueda |
 | Índice y corazón estirados | Scroll, como una palanca: mueve los dedos, o la mano entera, y la página los sigue, como en el móvil (se puede invertir en **Ajustes**). Cuanto más lejos, más rápido; al volver hacia el centro, para |
+| Los cinco dedos juntos, como agarrando una ruedecita, y girar la mano | Volumen del ordenador: a la derecha sube y a la izquierda baja |
 | Mano abierta | El cursor espera mientras recolocas la mano |
 | Puño mantenido 0,7 s | Pausa: se apaga todo. Repetirlo para seguir |
 
-**Si hay más de una mano**, manda la primera. Solo pierde el sitio si está sin hacer nada y la otra
-apunta 0,4 s, o si se va. Las demás no hacen nada.
+**Solo manda la mano derecha**; la otra no hace nada. En **Ajustes** se elige la izquierda o las dos: entonces manda
+la primera que se vea, y solo pierde el sitio si está sin hacer nada y la otra apunta 0,4 s, o si se va.
 
 **Si la cámara la pierde un momento**, se la espera 0,6 s (1 s si estás arrastrando, para que no se
 caiga lo que llevas) y sigue donde estaba. Ese rato no cuenta para nada que haya que mantener.
@@ -93,6 +94,7 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 ## Por dentro
 
+- `volumen.py`: el volumen general de Windows, con COM.
 - `motor.py`: cámara → MediaPipe → gestos → ratón, en su propio hilo.
 - `gestos.py`: la geometría y los tiempos. Aquí se ajusta la sensibilidad (constantes de arriba).
 - `contacto.py`: mira la imagen para saber si el pulgar y el corazón se tocan de verdad (clic derecho). Es una red muy
@@ -204,6 +206,11 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - **La imagen solo se prepara si alguien la mira**: grande para el visor y pequeña para la isla.
 - **Ratón encima de la isla.** Electron no avisa bien en una ventana que se atraviesa: se mira dónde
   está el cursor 16 veces por segundo.
+- **La ruedecita del volumen.** Para agarrarla, las cinco puntas tienen que estar juntas y ningún dedo recogido en la palma: con
+  una sola de las dos cosas, en el banco se perdía uno de cada seis clics. El giro se mide con los seis puntos rígidos de la palma, en 3D, y
+  no hace nada hasta los 9 grados. En tres grabaciones reales de otros gestos (6.400 fotos) no se activa nunca.
+- **Solo una mano.** Con luz, MediaPipe dice la mano que no es en 1 foto de 4.400; a oscuras, en una de cada cincuenta y hasta diez
+  seguidas. Por eso una foto suelta ni da el sitio ni lo quita. Con la suya localizada ya no se busca otra: un 20 % menos de trabajo.
 - **Dos manos.** Buscar dos tarda casi el doble que una. La segunda solo se busca cuando la que manda no
   está haciendo nada o se ha perdido. Se reconoce a la de antes por dónde estaba y por si es la
   izquierda o la derecha (`Turno`, en `gestos.py`). Antes, un cambio de mano movía el cursor 4000 px.

@@ -935,5 +935,97 @@ class PruebasMusica(unittest.TestCase):
         self.assertEqual(sin_marco(lisa).shape, (300, 300, 3))
 
 
+class SoloUnaMano(unittest.TestCase):
+    """Con la derecha elegida, la izquierda no hace nada."""
+
+    def setUp(self):
+        self.c, self.turno = Control(), Turno("derecha")
+
+    def ver(self, t, segundos, *manos):
+        return ver(self.c, self.turno, t, segundos, *manos)
+
+    def test_la_otra_no_mueve_nada_ni_pausa(self):
+        for postura in (mano(APUNTA), mano()):
+            _, t = self.ver(0, 2, ("izquierda", postura))
+        self.assertEqual((self.turno.numero, self.c.pausado), (0, False))
+
+    def test_la_buena_manda_aunque_la_otra_estuviera_antes(self):
+        otra = ("izquierda", mano(APUNTA, dx=-0.25))
+        _, t = self.ver(0, 1, otra)
+        _, t = self.ver(t, 0.5, otra, ("derecha", mano(APUNTA, dx=0.25)))
+        self.assertEqual((self.turno.numero, self.c.postura), (1, "apuntar"))
+
+    def test_parada_no_le_quita_el_sitio_la_otra(self):
+        _, t = self.ver(0, 1, ("derecha", mano(TODOS, pulgar=True, dx=0.25)))
+        _, t = self.ver(t, 2, ("derecha", mano(TODOS, pulgar=True, dx=0.25)), ("izquierda", mano(APUNTA, dx=-0.25)))
+        self.assertEqual((self.turno.numero, self.c.postura), (1, "palma"))
+
+    def test_leerla_mal_un_momento_no_corta_un_arrastre(self):
+        _, t = self.ver(0, 0.5, ("derecha", mano(APUNTA)))
+        _, t = self.ver(t, 1.2, ("derecha", mano(pinza="indice")))
+        o, t = self.ver(t, 1.5, ("izquierda", mano(pinza="indice")))
+        self.assertEqual((sin_mover(o), self.c.armado, self.turno.numero), ([], True, 1))
+
+    def test_si_se_le_dio_por_error_lo_pierde(self):
+        _, t = self.ver(0, 0.3, ("derecha", mano(APUNTA)))
+        _, t = self.ver(t, 2.5, ("izquierda", mano(APUNTA)))
+        self.assertIsNone(self.turno.elegir([{"lado": "izquierda", "medida": mano(APUNTA)}], t, self.c))
+
+
+class Ruedecita(unittest.TestCase):
+    """Los cinco dedos juntos y la muñeca girando: el volumen. La mano es la del banco de pruebas."""
+
+    @classmethod
+    def setUpClass(cls):
+        from herramientas import banco
+
+        cls.b = banco
+        cls.p = banco.posturas(np.random.default_rng(3))
+
+    def hacer(self, *pasos, c=None):
+        """Cada paso: (postura, grados de muñeca al acabar, segundos). Devuelve las órdenes de cada uno."""
+        cam = self.b.Camara(np.random.default_rng(5), (0, 20, 0))
+        self.c = c or Control()
+        salida, t, antes, g = [], 0.0, "apuntar", 0.0
+        for postura, grados, segundos in pasos:
+            o, n = [], round(segundos * 30)
+            for i in range(1, n + 1):
+                k = min(i / 8, 1)
+                p = self.b.mano(self.p[antes], self.p[postura], k)
+                m = cam.ver(self.b.torcida(p, g + (grados - g) * i / n), 0, 0)
+                o += self.c.paso(m, t, 1)
+                t += 1 / 30
+            salida.append(o)
+            antes, g = postura, grados
+        return salida
+
+    @staticmethod
+    def volumen(ordenes):
+        return sum(o[1] for o in ordenes if o[0] == "volumen")
+
+    def test_a_la_derecha_sube_y_a_la_izquierda_baja(self):
+        _, quieta, sube, baja = self.hacer(("apuntar", 0, 0.5), ("agarre", 0, 0.7), ("agarre", 45, 0.8), ("agarre", -20, 1))
+        self.assertLess(abs(self.volumen(quieta)), 0.03)
+        self.assertGreater(self.volumen(sube), 0.15)
+        self.assertLess(self.volumen(baja), -0.25)
+
+    def test_agarrarla_y_soltarla_no_hace_clics_ni_mueve_el_cursor(self):
+        o = self.hacer(("apuntar", 0, 0.5), ("agarre", 0, 0.7), ("agarre", 40, 0.7), ("abierta", 40, 0.6))
+        self.assertEqual([x for x in sin_mover(o[1] + o[2] + o[3]) if x[0] != "volumen"], [])
+        self.assertEqual(recorrido_total(o[2]), 0)
+        self.assertFalse(self.c.perilla)
+
+    def test_en_pausa_no_hace_nada(self):
+        c = Control()
+        c.pausado = True
+        o = self.hacer(("agarre", 0, 0.7), ("agarre", 45, 0.8), c=c)
+        self.assertEqual(self.volumen(o[1]), 0)
+
+    def test_girar_la_mano_sin_agarrar_no_toca_el_volumen(self):
+        for postura in ("abierta", "apuntar", "puno", "dos", "clic"):
+            o = self.hacer((postura, 0, 0.4), (postura, 40, 0.5))
+            self.assertEqual(self.volumen(o[0] + o[1]), 0, postura)
+
+
 if __name__ == "__main__":
     unittest.main()

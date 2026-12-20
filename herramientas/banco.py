@@ -38,6 +38,9 @@ RECTO = [[-0.10, 0.10, 0.10, 0.06], [0.0, 0.08, 0.10, 0.06], [0.08, 0.10, 0.12, 
 CERRADO = [[-0.03, 1.40, 1.70, 0.90], [0.0, 1.45, 1.75, 0.90], [0.03, 1.45, 1.75, 0.90], [0.06, 1.40, 1.70, 0.90]]
 JUNTA = [[-0.02, 0.72, 0.95, 0.45], [0.0, 0.85, 1.00, 0.50], [0.02, 0.98, 1.05, 0.50], [0.02, 1.10, 1.05, 0.55]]
 
+# Los cinco dedos juntos, como agarrando una ruedecita
+AGARRE = [[0.16, 0.72, 0.72, 0.30], [0.02, 0.78, 0.78, 0.32], [-0.14, 0.76, 0.74, 0.30], [-0.34, 0.66, 0.62, 0.26]]
+
 
 def mezcla(a, b, k):
     return np.asarray(a, float) * (1 - k) + np.asarray(b, float) * k
@@ -71,6 +74,7 @@ def posturas(r):
         "rueda": postura(rueda, 2),
         "dos": postura(dos, (0.10, 0.78, 0.45)),
         "puno": postura(v(CERRADO), (0.0, 0.80, 0.50)),
+        "agarre": postura(v(AGARRE, 0.06), 1),
     }
 
 
@@ -191,8 +195,15 @@ GUIONES = {
     "rueda": [("abierta", 0.25, 0.35, 0, 0), ("rueda", 0.22, 0.35, 0, 0), ("abierta", 0.20, 0.3, 0, 0)],
     "scroll": [("dos", 0.25, 0.4, 0, 0), ("dos", 0.35, 0.5, 0, 0.09), ("dos", 0.5, 0.5, 0, -0.09), ("dos", 0.3, 0.3, 0, 0)],
     "recolocar": [A, ("abierta", 0.25, 0.2, 0, 0), ("abierta", 0.5, 0.2, 0.15, 0), ("apuntar", 0.25, 0.4, 0.15, 0)],
+    "volumen": [A, ("agarre", 0.30, 0.4, 0, 0), ("agarre@45", 0.6, 0.3, 0, 0), ("agarre@-20", 0.7, 0.3, 0, 0), ("abierta@-10", 0.25, 0.3, 0, 0)],
     "pausa": [("puno", 0.25, 1.0, 0, 0), ("abierta", 0.25, 0.4, 0, 0), ("puno", 0.25, 1.0, 0, 0), ("abierta", 0.25, 0.3, 0, 0)],
 }
+
+
+def torcida(p, grados):
+    """La muñeca girada sobre el brazo."""
+    a = math.radians(grados)
+    return p @ np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
 
 
 def pasan(guion, angulos, semilla, tamano=0.20, antes=None, fps=28):
@@ -200,19 +211,21 @@ def pasan(guion, angulos, semilla, tamano=0.20, antes=None, fps=28):
     r = np.random.default_rng(semilla)
     p, cam, c = posturas(r), Camara(r, angulos, tamano), Control()
     pasos = [("apuntar", 0.0, 0.5, 0, 0), *(antes or []), *guion]
-    t, (de, dx, dy), tramos, pausas = 0.0, ("apuntar", 0, 0), [], []
+    t, (de, dx, dy), tramos, pausas, gira = 0.0, ("apuntar", 0, 0), [], [], 0.0
     for nombre, llega, aguanta, hx, hy in pasos:
+        nombre, _, giros = nombre.partition("@")  # «agarre@40»: con la muñeca girada 40 grados
+        hg = float(giros or 0)
         ordenes, n = [], max(round((llega + aguanta) * fps), 1)
         for i in range(1, n + 1):
             k = min(i / fps / llega, 1) if llega else 1
             k = k * k * (3 - 2 * k)
             cerca = tamano / 0.20  # el mismo gesto, más cerca de la cámara, se ve más grande
-            m = cam.ver(mano(p[de], p[nombre], k), (dx + (hx - dx) * k) * cerca, (dy + (hy - dy) * k) * cerca)
+            m = cam.ver(torcida(mano(p[de], p[nombre], k), gira + (hg - gira) * k), (dx + (hx - dx) * k) * cerca, (dy + (hy - dy) * k) * cerca)
             ordenes += c.paso(m, t, "derecha")
             t += 1 / fps
         tramos.append(ordenes)
         pausas.append(c.pausado)
-        de, dx, dy = nombre, hx, hy
+        de, dx, dy, gira = nombre, hx, hy, hg
     k = 1 + len(antes or [])
     return tramos[k:], pausas[k:], tramos[:k]
 
@@ -240,6 +253,16 @@ def juzgar(nombre, tramos, pausas):
     }.get("arrastrar" if nombre == "soltar" else nombre, ([],))
     if b not in esperado:
         return "no hace nada" if not b else "+".join({"izquierdo": "izq", "derecho": "der", "rueda": "rueda"}[o[1]] + ("" if o[0] == "clic" else f"({o[0]})") for o in b)
+    v = [sum(o[1] for o in tramo if o[0] == "volumen") for tramo in tramos]
+    if nombre == "volumen":
+        if abs(v[2]) < 0.1 or abs(v[3]) < 0.15:
+            return "no gira"
+        if v[2] < 0 or v[3] > 0:
+            return "gira al revés"
+        if abs(v[1]) > 0.05 or abs(v[4]) > 0.08:
+            return "cambia al agarrar o soltar"
+    elif any(v):
+        return "cambia el volumen"
     if nombre == "scroll":
         if lineas(tramos[1]) > -1:
             return "no baja"

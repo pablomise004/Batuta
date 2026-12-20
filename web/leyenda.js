@@ -24,6 +24,13 @@ const MANO = {
     corazon: { corazon: [[52, 51], [38, 33], [27, 45]], pulgar: [[43, 78], [30, 67], [26, 50]] },
     anular: { anular: [[61, 53], [48, 37], [34, 48]], pulgar: [[43, 78], [33, 68], [33, 53]] },
   },
+  agarre: {
+    pulgar: [[43, 78], [31, 64], [42, 42]],
+    indice: [[43, 54], [37, 38], [46, 30]],
+    corazon: [[52, 51], [51, 33], [53, 26]],
+    anular: [[61, 53], [65, 38], [60, 29]],
+    menique: [[69, 59], [75, 47], [67, 35]],
+  },
 };
 
 // `fuera`: dedos estirados. `pinza`: dedo que se junta con el pulgar.
@@ -35,21 +42,23 @@ const LEYENDA = [
   { id: "derecho", nombre: "Clic derecho", como: "Abre la mano y junta pulgar y corazón un instante.", pinza: "corazon", fuera: ["indice", "anular", "menique"] },
   { id: "rueda", nombre: "Clic de rueda", como: "Abre la mano y junta el pulgar con el anular o el meñique un instante. Abre enlaces en otra pestaña.", pinza: "anular", fuera: ["indice", "corazon", "menique"] },
   { id: "scroll", nombre: "Scroll", como: "Estira índice y corazón y súbelos o bájalos: los dedos solos o con la mano. Vuelve al centro para parar.", fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" },
+  { id: "volumen", nombre: "Volumen", como: "Junta los cinco dedos, como agarrando una ruedecita, y gira la mano. A la derecha sube.", agarre: true, fuera: ["indice", "corazon", "anular", "menique", "pulgar"], flechas: "giro" },
   { id: "recolocar", nombre: "Recolocar", como: "Abre la mano: el cursor espera mientras vuelves al centro.", fuera: ["indice", "corazon", "anular", "menique", "pulgar"] },
   { id: "pausa", nombre: "Pausa", como: "Mantén el puño un momento: se apaga todo. Repítelo para seguir.", fuera: [] },
-  { id: "manos", nombre: "Dos manos", como: "Manda la primera. Si se para y la otra apunta, manda la otra.", fuera: ["indice"], color: ["indice"], otra: true },
+  { id: "manos", nombre: "Dos manos", como: "Solo manda la derecha, salvo que en Ajustes elijas la izquierda o las dos.", fuera: ["indice"], color: ["indice"], otra: true },
 ];
 
 const FLECHAS = {
   lados: "M18 24 H6 M11 19 L6 24 L11 29 M60 24 H72 M67 19 L72 24 L67 29",
   derecha: "M76 46 H94 M88 40 L94 46 L88 52",
+  giro: "M30 15 A28 28 0 0 1 78 17 M79 8 L78 17 L69 16",
   alto: "M88 42 V20 M83 25 L88 20 L93 25 M88 54 V76 M83 71 L88 76 L93 71",
 };
 
 // Qué tarjeta se ilumina con cada gesto que reconoce el motor
 const TARJETA = {
   apuntar: "mover", pinza_indice: "clic", arrastrar: "arrastrar", pinza_corazon: "derecho",
-  pinza_anular: "rueda", pinza_menique: "rueda", dos: "scroll", puno: "pausa", palma: "recolocar",
+  perilla: "volumen", pinza_anular: "rueda", pinza_menique: "rueda", dos: "scroll", puno: "pausa", palma: "recolocar",
 };
 
 const camino = (puntos) => "M" + puntos.map((p) => p.join(" ")).join(" L");
@@ -83,7 +92,7 @@ function dibujarGesto(g) {
   const sitio = (dedo) =>
     movibles.includes(dedo)
       ? apartar(MANO.pinza[g.pinza][dedo], dedo)
-      : MANO[fuera.includes(dedo) ? "estirado" : "doblado"][dedo];
+      : MANO[g.agarre ? "agarre" : fuera.includes(dedo) ? "estirado" : "doblado"][dedo];
 
   const dedo = (nombre) => {
     const destacado = movibles.includes(nombre) || g.color?.includes(nombre);

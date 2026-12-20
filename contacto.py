@@ -11,7 +11,7 @@ from collections import deque
 import cv2
 import numpy as np
 
-from gestos import _postura
+from gestos import VA_A_AGARRAR, _postura
 
 LADO = 40
 ZONAS = (0.6, 0.8)  # lado del recorte, en palmas: uno ceñido y otro con algo de alrededor
@@ -77,7 +77,8 @@ class Contacto:
     def corregir(self, imagen, mano, t):
         """Corrige en la mano a qué distancia está el pulgar, si la imagen lo ve claro."""
         medida = mano["medida"]
-        if not abierta(medida) or medida["pinzas"]["corazon"] > LEJOS:
+        agarrando = medida["agarre"] < VA_A_AGARRAR  # con los cinco dedos juntos, claro que se tocan
+        if agarrando or not abierta(medida) or medida["pinzas"]["corazon"] > LEJOS:
             self._ultimas.clear()
             return
         alto, ancho = imagen.shape[:2]

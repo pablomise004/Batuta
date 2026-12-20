@@ -21,6 +21,7 @@ from contacto import Contacto
 from gestos import BOTONES, Control, Turno, analizar
 from puntero import Puntero
 from raton import Raton, f8_pulsada, tecleando
+from volumen import Volumen
 
 MODELO = Path(__file__).parent / "modelos" / "hand_landmarker.task"
 MODELO_CONTACTO = MODELO.with_name("contacto.npz")
@@ -212,14 +213,16 @@ class Motor(threading.Thread):
         self._buscar_dos = True
         self._t_ocupada = 0.0
         self._cajas = []  # dónde estaban las manos en el fotograma anterior
-        self._t_tecla = -10.0
+        self._t_tecla = self._t_volumen = -10.0
         self._relevo = (0.0, None)  # hasta cuándo se avisa de que manda otra mano, y cuál
         self._rapida = True
         self._salir = False
         self._raton = Raton()
         self._puntero = Puntero(self._raton)
         self._control = Control(como_el_movil=True)
-        self._turno = Turno()
+        self._mano = "derecha"  # la única que manda. None: cualquiera de las dos
+        self._turno = Turno(self._mano)
+        self._volumen = Volumen()
         self._aviso = Aviso(self._raton)
         self._con_avisos = True
         self.visores = 0  # páginas abiertas que quieren la imagen grande
@@ -240,7 +243,9 @@ class Motor(threading.Thread):
         self._raton_activo = bool(si) and self._encendida.is_set()
         self._control.pausado = False
 
-    def ajustar(self, sensibilidad=None, suavidad=None, rapida=None, arrastre=None, avisos=None, scroll=None, firmeza=None, movil=None):
+    def ajustar(self, sensibilidad=None, suavidad=None, rapida=None, arrastre=None, avisos=None, scroll=None, firmeza=None, movil=None, mano=None):
+        if mano in ("derecha", "izquierda", "las dos"):
+            self._mano = self._turno.solo = None if mano == "las dos" else mano
         if movil is not None:
             self._control.como_el_movil = bool(movil)
         if scroll is not None:
@@ -270,6 +275,7 @@ class Motor(threading.Thread):
             "scroll": self._control.sensibilidad_scroll,
             "firmeza": self._control.firmeza,
             "movil": self._control.como_el_movil,
+            "mano": self._mano or "las dos",
         }
 
     def guardar_reciente(self, carpeta):
@@ -306,6 +312,7 @@ class Motor(threading.Thread):
             finally:
                 self._raton_activo = False
                 self._control.soltar_todo()
+                self._volumen.cerrar()
                 self._aviso.poner(None, None)
                 self._puntero.activar(False)
                 self._puntero.parar()
@@ -324,7 +331,7 @@ class Motor(threading.Thread):
             self._raton.mirar_pantallas()
             self._cara = self._cara or Cara()
             self._cara.reiniciar()
-            self._buscar_dos, self._cajas, self._turno = True, [], Turno()
+            self._buscar_dos, self._cajas, self._turno = True, [], Turno(self._mano)
             self._bucle(buscador, fuente)
         finally:
             buscador.cerrar()
@@ -384,7 +391,7 @@ class Motor(threading.Thread):
             if manos or not self._control.con_mano:
                 self._cajas = [m["caja"] for m in manos]
             self._decidir_busqueda(principal, t_foto)
-            aviso = self._avisar(t_foto, escribiendo)
+            aviso = self._avisar(t_foto, escribiendo, principal is None and bool(manos) and self._mano)
             self._reciente.append(
                 {
                     "t": round(t_foto, 4),
@@ -423,6 +430,7 @@ class Motor(threading.Thread):
                         "total": round((t3 - t_foto) * 1000, 1),
                     },
                     "manos": [self._para_la_pagina(m, m is principal, c.pinza) for m in manos],
+                    "manda": self._mano,
                     "gesto": c.gesto if principal else None,
                     "cursor": [round(v) for v in self._puntero.posicion],
                     "pantallas": self._raton.pantallas,
@@ -431,6 +439,7 @@ class Motor(threading.Thread):
                     "aviso": aviso,
                     "mapa": principal and self._mapa(principal["medida"]["queda"]),
                     "scroll": {"activo": c.origen_scroll is not None, "velocidad": round(c.velocidad_scroll, 1), "palanca": round(c.palanca, 2)},
+                    "volumen": None if self._volumen.nivel is None else round(self._volumen.nivel * 100),
                     "umbrales": [round(c.pinza_entra, 3), round(c.pinza_sale, 3)],
                     "pausado": c.pausado,
                     "eventos": list(self._eventos),
@@ -476,6 +485,9 @@ class Motor(threading.Thread):
         if ocupada:
             self._t_ocupada = t
         perdida = principal is None and t - self._control.vista > 0.1
+        if self._mano and principal is not None and not self._turno.dudosa(t):
+            self._buscar_dos = False  # ya está la que manda: la otra da igual
+            return
         self._buscar_dos = perdida or not ocupada and (self._buscar_dos or t - self._t_ocupada > 0.5)
 
     def _manos_en_la_cara(self, ancho, alto):
@@ -502,8 +514,16 @@ class Motor(threading.Thread):
         if not activo:
             self._puntero.soltar_todo()
         self._puntero.activar(activo)
+        if not (activo and self._control.perilla):
+            self._volumen.cerrar()
+        elif self._volumen.nivel is None and t - self._t_volumen > 1:  # una vez por segundo si no hay altavoz
+            self._volumen.abrir()
+            self._t_volumen = t
         movido = False
         for orden in ordenes:
+            if orden[0] == "volumen":
+                self._volumen.mover(orden[1])
+                continue
             if orden[0] == "mover":
                 self._puntero.mover(orden[1], orden[2], t)
                 movido = True
@@ -515,10 +535,14 @@ class Motor(threading.Thread):
         if not movido and frenar:
             self._puntero.parar()
 
-    def _avisar(self, t, escribiendo):
+    def _avisar(self, t, escribiendo, otra=False):
         c = self._control
         codigo, espera = c.situacion, c.espera if not c.arrastrando else 0.0
         texto = explicar(codigo, c.borde, c.velocidad_scroll)
+        if codigo == "volumen" and self._volumen.nivel is not None:
+            texto = f"Volumen: {self._volumen.nivel:.0%}"
+        elif codigo == "sin_mano" and otra:
+            texto = f"Solo manda la mano {self._mano}"
         if escribiendo and not c.pausado:
             codigo, espera, texto = "escribiendo", 0.0, explicar("escribiendo")
         elif t < self._relevo[0] and codigo in (None, "libre", "palma"):
