@@ -49,7 +49,10 @@ def de_b64(texto):
 
 
 def leer_servidor(texto):
-    """«batuta.midominio.org» en https://batuta.midominio.org, o None. Sin cifrar, solo en este ordenador."""
+    """«batuta.midominio.org» en https://batuta.midominio.org, o None. Sin cifrar, solo en este ordenador.
+
+    Puede llevar una ruta de un tramo («portal.midominio.org/batuta») si el servidor va detrás de otro, que es como
+    se ahorra un dominio propio."""
     texto = texto.strip().rstrip("/")
     try:
         partes = urlsplit(texto if "://" in texto else "https://" + texto)
@@ -57,10 +60,11 @@ def leer_servidor(texto):
     except ValueError:
         return None
     nombre = (partes.hostname or "").lower()
-    if partes.path or partes.query or partes.username or not re.fullmatch(r"[a-z0-9.-]{3,200}", nombre):
+    ruta = partes.path.lower()
+    if (ruta and not re.fullmatch(r"/[a-z0-9-]{1,40}", ruta)) or partes.query or partes.fragment or partes.username or not re.fullmatch(r"[a-z0-9.-]{3,200}", nombre):
         return None
     if partes.scheme == "https" or (partes.scheme == "http" and nombre in LOCALES):
-        return f"{partes.scheme}://{nombre}{puerto}"
+        return f"{partes.scheme}://{nombre}{puerto}{ruta}"
     return None
 
 
@@ -152,7 +156,7 @@ class Movil:
         """Entra en ese servidor y se queda con él. Devuelve qué ha ido mal, o None."""
         servidor = leer_servidor(direccion)
         if servidor is None:
-            return "Esa dirección no vale. Es algo como batuta.duckdns.org."
+            return "Esa dirección no vale. Es algo como batuta.duckdns.org o midominio.org/batuta."
         await self._parar()
         self._alta = alta.strip()
         try:

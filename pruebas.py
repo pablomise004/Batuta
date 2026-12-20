@@ -1661,7 +1661,9 @@ class DesdeElMovil(unittest.TestCase):
     def test_que_servidores_valen(self):
         for texto, es in (
             ("Batuta.duckdns.org/", "https://batuta.duckdns.org"), ("https://a.b.org:8443", "https://a.b.org:8443"), ("http://127.0.0.1:3000", "http://127.0.0.1:3000"),
-            ("http://batuta.duckdns.org", None), ("ftp://a.org", None), ("https://a.org/x", None), ("a b.org", None), ("", None), ("https://u@a.org", None),
+            ("portal.org/Batuta/", "https://portal.org/batuta"), ("https://a.b.org:8443/batuta", "https://a.b.org:8443/batuta"),
+            ("http://batuta.duckdns.org", None), ("ftp://a.org", None), ("https://a.org/x/y", None), ("https://a.org/../x", None), ("https://a.org/x?y=1", None),
+            ("https://a.org/x#y", None), ("a b.org", None), ("", None), ("https://u@a.org", None),
         ):  # fmt: skip
             self.assertEqual(movil.leer_servidor(texto), es, texto)
 

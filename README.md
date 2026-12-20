@@ -96,7 +96,8 @@ Fuera de eso, la imagen no se guarda, y nunca sale del ordenador. Al cerrar la p
 
 Con la aplicación de Android (aparte, privada) se le habla o se le escribe desde cualquier sitio, y tiene a mano la
 música, el volumen, una captura de la pantalla, bloquear y apagar. Hace falta un servidor propio que los presente.
-En **Ajustes → Móvil** se escribe su dirección y su clave de alta (una sola vez), y **Añadir un móvil** enseña un código
+En **Ajustes → Móvil** se escribe su dirección y su clave de alta (una sola vez); la dirección puede llevar una ruta
+(`midominio.org/batuta`) si el servidor va detrás de otro, sin dominio propio, y **Añadir un móvil** enseña un código
 que el móvil lee. No hay contraseñas: cada aparato tiene su clave, y el móvil pide la huella para ver la pantalla y para
 lo peligroso. Mientras hay un móvil conectado, la isla enseña un dibujo de un móvil. Desde ahí también se desvincula.
 
