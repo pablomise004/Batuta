@@ -18,7 +18,9 @@ foreach ($cual in 'musica', 'oido') {
 # Las librerias que no estaban en las primeras versiones: las de la voz y las del movil (cifrado y codigo QR)
 foreach ($libreria in 'edge_tts', 'tabulate', 'typing_extensions.py', 'cryptography', 'cffi', '_cffi_backend.cp313-win_amd64.pyd', 'pycparser', 'segno') {
   $origen = "$batuta\.venv\Lib\site-packages\$libreria"
-  if (Test-Path $origen) { Copy-Item $origen "$app\motor\python\Lib\site-packages" -Recurse -Force }
+  # Solo las que faltan: las que ya estan pueden estar en uso
+  $destino = "$app\motor\python\Lib\site-packages\$libreria"
+  if ((Test-Path $origen) -and -not (Test-Path $destino)) { Copy-Item $origen "$app\motor\python\Lib\site-packages" -Recurse -Force }
 }
 Copy-Item "$batuta\*.py" $codigo -Exclude pruebas.py
 Copy-Item "$batuta\web\*" "$codigo\web" -Recurse -Force
