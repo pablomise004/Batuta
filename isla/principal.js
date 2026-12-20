@@ -6,7 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const BATUTA = "http://localhost:8777";
-const ANCHO = 600, ALTO = 720; // hueco de sobra para que la isla crezca dentro
+const ANCHO = 600, ALTO = 780; // hueco de sobra para que la isla crezca dentro
 const SIN_BATUTA = 6000; // si Batuta no contesta en este tiempo, la ventana se cierra
 
 // Instalada, esta ventana es la aplicación y arranca ella el motor. Si no, la abre batuta.py.

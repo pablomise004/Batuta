@@ -51,6 +51,13 @@ def postura(dedos, pulgar):
     return np.array(dedos, float), pulgar
 
 
+def garra(v, abierta):
+    """Agarrando la ruedecita: de 0, con las puntas juntas, a 1, con la mano abierta."""
+    dedos = v(mezcla(AGARRE, RECTO, abierta), 0.06)
+    junto = puntas(dedos)[1][3] + (-0.02, -0.03, 0.07)
+    return postura(dedos, tuple(mezcla(junto, (-0.75, 0.90, 0.15), abierta)))
+
+
 def posturas(r):
     """Las posturas de una persona: cada vez con los dedos algo distintos."""
     v = lambda d, s=0.08: np.array(d) + r.normal(0, s, (4, 4)) * (0.3, 1, 1, 1)  # noqa: E731
@@ -74,7 +81,7 @@ def posturas(r):
         "rueda": postura(rueda, 2),
         "dos": postura(dos, (0.10, 0.78, 0.45)),
         "puno": postura(v(CERRADO), (0.0, 0.80, 0.50)),
-        "agarre": postura(v(AGARRE, 0.06), 1),
+        "agarre": garra(v, r.uniform(0, 0.5)),
     }
 
 

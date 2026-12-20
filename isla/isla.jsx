@@ -19,6 +19,7 @@ const TRAZOS = {
   scroll: <path d="M12 4v16M8 8l4-4 4 4M8 16l4 4 4-4" />,
   volumen: <path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9.200a4 4 0 0 1 0 5.600M18 6.500a7.800 7.800 0 0 1 0 11" />,
   pausa: <path d="M9 6v12M15 6v12" />,
+  puno: <path d="M6.500 12V8.800a1.600 1.600 0 0 1 3.200 0V8a1.600 1.600 0 0 1 3.200 0v.7a1.600 1.600 0 0 1 3.200 0v.8a1.400 1.400 0 0 1 2.800 0v3.700a5.800 5.800 0 0 1-5.800 5.800h-1.200a5.400 5.400 0 0 1-5.400-5.400V12h5.100a1.500 1.500 0 0 1 0 3H9.700" />,
   seguir: <path d="M8 5.500v13l10.500-6.500z" />,
   palma: <path d="M8 12V6.500a1.500 1.500 0 0 1 3 0V11m0-5.500a1.500 1.500 0 0 1 3 0V11m0-4a1.500 1.500 0 0 1 3 0v7a7 7 0 0 1-7 7c-2.800 0-4.300-1.300-5.400-3.400L3 14.200a1.500 1.500 0 0 1 2.600-1.500L8 15.500" />,
   ojo: <><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z" /><circle cx="12" cy="12" r="2.800" /></>,
@@ -43,7 +44,7 @@ const LADOS = { izquierda: "la izquierda", derecha: "la derecha", arriba: "arrib
 const COLOR = { izquierdo: "var(--indice)", derecho: "var(--corazon)", rueda: "var(--anular)" };
 const CLICS = { izquierdo: "Clic", derecho: "Clic derecho", rueda: "Clic de rueda" };
 // Estas son pasajeras muchas veces: solo se dicen si duran un poco
-const SIN_PRISA = { libre: 900, palma: 350, sin_mano: 400, cerca: 800, lejos: 800, canto: 800, borde: 200 };
+const SIN_PRISA = { libre: 900, palma: 350, sin_mano: 400, cerca: 800, lejos: 800, canto: 800, borde: 200, reanudando: 130 };
 // Cuando no hay nada que contar dice esto: así la isla no encoge y crece a cada momento
 const NORMAL = { icono: "mover", titulo: "Moviendo", tono: "var(--acento)" };
 
@@ -71,8 +72,8 @@ function contar(e) {
     case "palma": return { icono: "palma", titulo: "Recolocando", nota: "El cursor espera" };
     case "libre": return { icono: "clic", titulo: "Estira el índice", nota: "Para mover el cursor" };
     case "sin_mano": return { icono: "palma", titulo: "Sin mano", nota: e.manda && e.manos?.length ? `Solo manda la ${e.manda}` : null };
-    case "pausando": return { icono: "pausa", titulo: "Mantén el puño", nota: "Para pausar", tono: "var(--acento)", carga: espera };
-    case "reanudando": return { icono: "seguir", titulo: "Mantén el puño", nota: "Para seguir", tono: "var(--acento)", carga: espera };
+    case "pausando": return { icono: "puno", titulo: "Mantén el puño", nota: "Para pausar", tono: "var(--acento)", carga: espera };
+    case "reanudando": return { icono: "puno", titulo: "Mantén el puño", nota: "Para seguir", tono: "var(--acento)", carga: espera };
     case "pausado": case "sigue_pausado": return { icono: "pausa", titulo: "En pausa" };
     case "reanudado": return { icono: "seguir", titulo: "En marcha", tono: verde };
     case "relevo": return { icono: "palma", titulo: "Cambio de mano", nota: e.aviso.texto };
@@ -174,13 +175,21 @@ const Hueco = ({ ancho, quieto, children }) => (
     transition={quieto ? { duration: 0 } : { width: { duration: 0.26, ease: SALIDA }, opacity: { duration: 0.14 } }}>{children}</motion.div>
 );
 
+/** El puño que hay que mantener: el aro se llena y la mano aprieta. Al completarlo, pausa o sigue. */
+const Puno = ({ carga }) => (
+  <span className="puno" style={{ "--carga": carga }}>
+    <svg className="aro" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" /><circle cx="20" cy="20" r="18" pathLength="100" /></svg>
+    <Dibujo de="puno" />
+  </span>
+);
+
 const Gotitas = () => <span className="gotitas" aria-hidden="true"><i /><i /><i /></span>;
 
 function Texto({ vista }) {
   return (
     <div>
       <b>{vista.titulo}</b>
-      {vista.carga > 0.25 ? (
+      {vista.carga > 0.25 && vista.icono !== "puno" ? (
         <div className="carga" style={{ "--tono": vista.tono }}><i style={{ transform: `scaleX(${vista.carga})` }} /></div>
       ) : vista.nota && <small>{vista.nota}</small>}
     </div>
@@ -224,7 +233,7 @@ function Isla() {
   const [asoma, asomar] = useState(false);
   const mini = gustos.isla === "mini" && !abierto && !asoma;
   // Un recuadro vacío no dice nada. Con los ajustes abiertos se ve siempre, para elegir
-  const conRecuadro = encendida && (hayMano || abierto === "ajustes");
+  const conRecuadro = encendida && ((hayMano && (!e.pausado || gustos.enPausa)) || abierto === "ajustes");
   const arriba = oculta ? -(medida.height + 30) : mini ? PEGADA : ARRIBA;
 
   // La isla nace como una gota que cae de arriba, y crece y encoge hasta lo que mide su contenido
@@ -327,7 +336,7 @@ function Isla() {
       <motion.span key={vista.icono} className="icono" style={{ color: tono }}
         initial={{ opacity: 0, scale: 0.7, rotate: quieto ? 0 : -18 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} exit={{ opacity: 0, scale: 0.7, transition: { duration: 0.1 } }}
         transition={quieto ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 20 }}>
-        {vista.icono === "cargando" ? <Gotitas /> : <Dibujo de={vista.icono} />}
+        {vista.icono === "cargando" ? <Gotitas /> : vista.icono === "puno" ? <Puno carga={vista.carga} /> : <Dibujo de={vista.icono} />}
       </motion.span>
     </AnimatePresence>
   );
@@ -335,7 +344,7 @@ function Isla() {
   return (
     <motion.div className={`todo ${mudando ? "mudando" : ""}`} style={{ scale: aplasta }}>
       <Fondo {...{ ancho, alto, caida, medida, abierto, panel, clic, encima, tono, mini }} cuantas={cuantos}
-        carga={e.aviso?.codigo === "arrastrando" || e.aviso?.codigo === "armado" ? 1 : vista.carga ?? 0} />
+        carga={e.aviso?.codigo === "arrastrando" || e.aviso?.codigo === "armado" ? 1 : vista.icono === "puno" ? 0 : vista.carga ?? 0} />
 
       <motion.div className="isla" style={{ width: ancho, height: alto, y: caida }}>
         <div className={`dentro ${mini ? "mini-isla" : ""}`} ref={dentro} style={{ "--musica": musica.color ?? "#d6d6d6" }}>

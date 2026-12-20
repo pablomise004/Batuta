@@ -3,7 +3,7 @@ import { Opciones } from "./liquido.jsx";
 
 // ── Lo que eliges en la isla se guarda en su ventana ──
 
-const DE_FABRICA = { vista: "mano", grande: false, datos: [], isla: "mini", musica: "spotify" };
+const DE_FABRICA = { vista: "mano", grande: false, datos: [], isla: "mini", musica: "spotify", enPausa: false };
 
 export function useGustos() {
   const [gustos, poner] = useState(() => {
@@ -96,7 +96,10 @@ export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibuj
       </header>
       <h3>Qué se ve en el recuadro</h3>
       <Opciones nombre="Qué se ve en el recuadro" opciones={VISTAS} valor={gustos.vista} alElegir={(vista) => cambiar({ vista })} />
-      <Opciones nombre="Tamaño del recuadro" opciones={TAMANOS} valor={gustos.grande ? "grande" : "chico"} alElegir={(t) => cambiar({ grande: t === "grande" })} />
+      <div className="pareja">
+        <div><h3>Tamaño</h3><Opciones nombre="Tamaño del recuadro" opciones={TAMANOS} valor={gustos.grande ? "grande" : "chico"} alElegir={(t) => cambiar({ grande: t === "grande" })} /></div>
+        <div><h3>Verlo en pausa</h3><Opciones nombre="Ver el recuadro en pausa" opciones={SI_O_NO} valor={gustos.enPausa} alElegir={(enPausa) => cambiar({ enPausa })} /></div>
+      </div>
       <div className="pareja">
         <div><h3>Cuando no la usas</h3><Opciones nombre="Cómo está la isla cuando no la usas" opciones={ISLAS} valor={gustos.isla} alElegir={(isla) => cambiar({ isla })} /></div>
         <div><h3>Enseñar la música</h3><Opciones nombre="Qué música se enseña" opciones={MUSICAS} valor={gustos.musica} alElegir={(musica) => cambiar({ musica })} /></div>

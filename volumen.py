@@ -1,6 +1,7 @@
 """El volumen general de Windows, el mismo de la barra de tareas (con COM, sin instalar nada)."""
 
 import ctypes as c
+from collections import deque
 from ctypes import wintypes as w
 
 from ajustes_camara import _guid, _llamar
@@ -15,6 +16,7 @@ class Volumen:
 
     def __init__(self):
         self._objetos, self._mando = [], None
+        self._antes = deque(maxlen=60)  # (momento, nivel que había)
         self.nivel = None  # de 0 a 1. None: no hay ninguna salida de sonido
 
     def abrir(self):
@@ -34,14 +36,25 @@ class Volumen:
         except OSError:
             self.cerrar()
 
-    def mover(self, cuanto):
-        """`cuanto` va de -1 a 1. Al subirlo se quita el silencio, como con las teclas."""
-        if self._mando is None or self.nivel is None:
-            return
-        self.nivel = min(max(self.nivel + cuanto, 0.0), 1.0)
+    def mover(self, cuanto, t):
+        """`cuanto` va de -1 a 1."""
+        if self.nivel is not None:
+            self._antes.append((t, self.nivel))
+            self._poner(self.nivel + cuanto)
+
+    def volver(self, t):
+        """Al nivel que había en el momento `t`."""
+        nivel = next((nivel for cuando, nivel in self._antes if cuando > t), None)
+        if self.nivel is not None and nivel is not None:
+            self._poner(nivel)
+
+    def _poner(self, nivel):
+        """Al subirlo se quita el silencio, como con las teclas."""
+        nivel = min(max(nivel, 0.0), 1.0)
+        sube, self.nivel = nivel > self.nivel, nivel
         try:
             _llamar(self._mando, 7, (c.c_float, c.c_void_p), self.nivel, None)
-            if cuanto > 0:
+            if sube:
                 _llamar(self._mando, 14, (w.BOOL, c.c_void_p), False, None)
         except OSError:
             self.cerrar()  # han quitado los cascos
@@ -51,3 +64,4 @@ class Volumen:
             if objeto:
                 _llamar(objeto, 2, ())  # Release
         self._objetos, self._mando, self.nivel = [], None, None
+        self._antes.clear()

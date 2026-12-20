@@ -5,6 +5,7 @@ import io
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import cv2
@@ -12,6 +13,7 @@ import numpy as np
 
 from aviso import explicar
 from cara import Cara
+from volumen import Volumen
 from gestos import ESTIRADO, Control, Turno, _postura, analizar
 from contacto import LADO, Contacto, recortar
 from motor import Buscador
@@ -1025,6 +1027,45 @@ class Ruedecita(unittest.TestCase):
         for postura in ("abierta", "apuntar", "puno", "dos", "clic"):
             o = self.hacer((postura, 0, 0.4), (postura, 40, 0.5))
             self.assertEqual(self.volumen(o[0] + o[1]), 0, postura)
+
+    def test_vale_una_garra_a_medio_cerrar(self):
+        banco, r = self.b, np.random.default_rng(1)
+        v = lambda d, s=0.05: np.array(d) + r.normal(0, s, (4, 4)) * (0.3, 1, 1, 1)  # noqa: E731
+        for abierta in (0.0, 0.25, 0.45):
+            self.p["media"] = banco.garra(v, abierta)
+            o = self.hacer(("apuntar", 0, 0.4), ("media", 0, 0.6), ("media", 45, 0.8))
+            self.assertGreater(self.volumen(o[2]), 0.2, abierta)
+
+    def test_de_0_a_100_de_un_giro(self):
+        o = self.hacer(("abierta", -60, 0.5), ("agarre", -60, 0.6), ("agarre", 60, 1.2))
+        self.assertGreater(self.volumen(o[2]), 0.95)
+
+    def test_al_soltar_se_queda_donde_estaba(self):
+        o = self.hacer(("abierta", -40, 0.5), ("agarre", -40, 0.6), ("agarre", 50, 1), ("agarre", 50, 0.3), ("abierta", 0, 0.6))
+        self.assertLess(abs(self.volumen(o[4])), 0.06)
+
+    def test_volver_respeta_los_topes(self):
+        v = Volumen()
+        v._mando, v.nivel = object(), 0.9
+        with patch("volumen._llamar"):
+            v.mover(0.05, 1.0)
+            v.mover(0.3, 2.0)
+            v.mover(-0.2, 3.0)
+            v.volver(2.5)
+            self.assertEqual(v.nivel, 1.0)
+
+
+class SinVolver(unittest.TestCase):
+    def test_si_la_mano_no_vuelve_deja_de_decir_por_donde_se_fue(self):
+        c = Control()
+        for i in range(30):
+            c.paso(mano(APUNTA, dx=0.36), i / 30, 1)
+        visto = {}
+        for i in range(30, 200):
+            c.paso(None, i / 30, None)
+            visto[round(i / 30 - 29 / 30, 2)] = (c.situacion, bool(c.bordes))
+        self.assertEqual(visto[2.0], ("fuera", True))
+        self.assertEqual(visto[4.0], ("sin_mano", False))
 
 
 if __name__ == "__main__":

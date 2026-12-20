@@ -514,15 +514,16 @@ class Motor(threading.Thread):
         if not activo:
             self._puntero.soltar_todo()
         self._puntero.activar(activo)
-        if not (activo and self._control.perilla):
-            self._volumen.cerrar()
-        elif self._volumen.nivel is None and t - self._t_volumen > 1:  # una vez por segundo si no hay altavoz
+        if activo and self._control.perilla and self._volumen.nivel is None and t - self._t_volumen > 1:  # una vez por segundo si no hay altavoz
             self._volumen.abrir()
-            self._t_volumen = t
+            self._t_volumen = t if self._volumen.nivel is None else -10.0
         movido = False
         for orden in ordenes:
             if orden[0] == "volumen":
-                self._volumen.mover(orden[1])
+                if len(orden) > 2:
+                    self._volumen.volver(orden[2])
+                else:
+                    self._volumen.mover(orden[1], self._control.vista)
                 continue
             if orden[0] == "mover":
                 self._puntero.mover(orden[1], orden[2], t)
@@ -532,6 +533,8 @@ class Motor(threading.Thread):
                 self._n_evento += 1
                 self._eventos.append({"id": self._n_evento, "boton": orden[1]})
             self._puntero.boton(orden)
+        if not (activo and self._control.perilla):
+            self._volumen.cerrar()
         if not movido and frenar:
             self._puntero.parar()
 

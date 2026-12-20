@@ -102,6 +102,8 @@ body[data-camara="encendida"] .portada { opacity: 0; visibility: hidden; }
 .mano { display: block; width: 74px; height: 74px; }
 .mano path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .mano .palma { fill: #b9b4ac; stroke: #b9b4ac; stroke-width: 8; }
+.mano .mando { fill: #666; stroke: var(--panel); stroke-width: 3; }
+.mano .tapa { fill: #858585; }
 .mano .dedo { stroke: #cfcac2; stroke-width: 9.5; }
 .mano .borde { stroke: var(--panel); stroke-width: 13; transition: stroke 180ms; }
 .activa .mano .borde { stroke: #2b2618; }

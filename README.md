@@ -20,7 +20,7 @@ El ratón no se mueve hasta que actives **Mover mi ratón**. **F8** lo para desd
 | Mano abierta y juntar pulgar y corazón un instante | Clic derecho |
 | Mano abierta y juntar el pulgar con el anular o el meñique un instante | Clic de la rueda |
 | Índice y corazón estirados | Scroll, como una palanca: mueve los dedos, o la mano entera, y la página los sigue, como en el móvil (se puede invertir en **Ajustes**). Cuanto más lejos, más rápido; al volver hacia el centro, para |
-| Los cinco dedos juntos, como agarrando una ruedecita, y girar la mano | Volumen del ordenador: a la derecha sube y a la izquierda baja |
+| La mano en garra, a medio cerrar, como agarrando una ruedecita, y girarla | Volumen del ordenador: a la derecha sube y a la izquierda baja. De 0 a 100 en un giro; al abrir la mano se queda donde está |
 | Mano abierta | El cursor espera mientras recolocas la mano |
 | Puño mantenido 0,7 s | Pausa: se apaga todo. Repetirlo para seguir |
 
@@ -52,7 +52,8 @@ solo salen los avisos de los botones del ratón.
 demás siguen funcionando; un clic en el icono la trae de vuelta. Con el botón derecho: cámara, ratón, **Arrancar con
 Windows** y **Salir**, que también están en **Ajustes**. Al arrancar con Windows, la cámara empieza apagada.
 
-Sin ninguna mano a la vista, el recuadro se esconde y la isla encoge.
+Sin ninguna mano a la vista, el recuadro se esconde y la isla encoge. Si la mano se sale y no vuelve en 3 segundos, deja de marcar por
+dónde se ha ido. En pausa tampoco sale el recuadro (se puede cambiar en **Ajustes**): solo, al cerrar el puño, un aro que se llena hasta seguir.
 
 En **Ajustes** eliges hacia dónde va el scroll (como el móvil o como la rueda del ratón), qué se ve en el recuadro (la cámara, atenuada, los dedos de colores, la mano en 3D o un punto), su
 tamaño y qué datos quieres ver en directo. Ahí están también **Por dentro** y
@@ -206,8 +207,10 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - **La imagen solo se prepara si alguien la mira**: grande para el visor y pequeña para la isla.
 - **Ratón encima de la isla.** Electron no avisa bien en una ventana que se atraviesa: se mira dónde
   está el cursor 16 veces por segundo.
-- **La ruedecita del volumen.** Para agarrarla, las cinco puntas tienen que estar juntas y ningún dedo recogido en la palma: con
-  una sola de las dos cosas, en el banco se perdía uno de cada seis clics. El giro se mide con los seis puntos rígidos de la palma, en 3D, y
+- **La ruedecita del volumen.** La primera versión pedía juntar las cinco puntas y costaba agarrarla. Lo que distingue a una garra es que
+  todos los dedos están a medio doblar: en los demás gestos siempre hay alguno estirado del todo o metido en la palma. Así vale desde las
+  puntas juntas hasta la mano bastante abierta: en el banco, de 62 a 93 % con los demás gestos igual. Al soltarla la muñeca vuelve a su
+  sitio y se llevaba hasta un 30 % del volumen: por eso al abrir la mano se recupera el nivel de justo antes. El giro se mide con los seis puntos rígidos de la palma, en 3D, y
   no hace nada hasta los 9 grados. En tres grabaciones reales de otros gestos (6.400 fotos) no se activa nunca.
 - **Solo una mano.** Con luz, MediaPipe dice la mano que no es en 1 foto de 4.400; a oscuras, en una de cada cincuenta y hasta diez
   seguidas. Por eso una foto suelta ni da el sitio ni lo quita. Con la suya localizada ya no se busca otra: un 20 % menos de trabajo.
