@@ -26,7 +26,7 @@ const Cuenta = ({ quedan, de }) => (
 export function Habla({ v, responder }) {
   const quieto = useReducedMotion();
   const pregunta = v.que === "pregunta" || (v.que === "hablando" && v.di);
-  const texto = v.que === "oyendo" ? "Te escucho" : v.que === "pensando" ? v.oido ?? "Un momento…" : v.que === "cuenta" ? `${v.texto} ${v.quedan} s` : v.texto;
+  const texto = v.que === "oyendo" ? (v.sigue ? "Te sigo escuchando" : "Te escucho") : v.que === "pensando" ? v.oido ?? "Un momento…" : v.que === "cuenta" ? `${v.texto} ${v.quedan} s` : v.texto;
   return (
     <div className={`habla ${v.mal ? "mal" : ""}`}>
       <div className="fila">

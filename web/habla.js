@@ -19,7 +19,7 @@ let vozAntes = "";
 let cambiandoClave = false;
 
 function recibirVoz(v) {
-  $("voz-estado").textContent = COMO_VA[v.que] ?? "";
+  $("voz-estado").textContent = v.que === "oyendo" && v.sigue ? "Te sigo escuchando, por si quieres seguir…" : COMO_VA[v.que] ?? "";
   if (v.nivel !== undefined && vozAntes === v.que) return; // solo ha cambiado lo fuerte que suenas
   vozAntes = v.que;
   $("voz-si").setAttribute("aria-checked", v.gustos.si);
@@ -31,6 +31,8 @@ function recibirVoz(v) {
   $("voz-cupo").replaceChildren(...v.cupo.map(consultas));
   $("voz-quedan").hidden = !v.cupo.length;
   $("voz-ultimas").replaceChildren(...v.ultimas.toReversed().map(paso));
+  $("voz-oidos-caja").hidden = !v.oidos?.length;
+  $("voz-oidos").replaceChildren(...(v.oidos ?? []).toReversed().map((o) => llamada(o, v.seguro)));
 }
 
 const rato = (s) => (s >= 5400 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
@@ -47,6 +49,21 @@ function consultas({ para, modelo, quedan, de, llenas_en, espera }) {
   const cuando = espera ? `, vuelve en ${rato(espera)}` : llenas_en ? `, todas en ${rato(llenas_en)}` : "";
   li.append(nombre, pista, Object.assign(document.createElement("span"), { className: "valor", textContent: `${quedan} de ${de}${cuando}` }));
   return li;
+}
+
+/** Una vez que Windows creyó oír «Oye Windows»: a qué hora y lo seguro que estaba. */
+function llamada({ hora, seguro, vale }, liston) {
+  const fila = document.createElement("li");
+  fila.className = "fila" + (vale ? " si" : "");
+  fila.title = vale ? "Se dio por llamado" : `No bastaba: hace falta un ${Math.round(liston * 100)} %`;
+  const nombre = Object.assign(document.createElement("span"), { textContent: hora });
+  const pista = Object.assign(document.createElement("span"), { className: "pista" });
+  const relleno = Object.assign(document.createElement("span"), { className: "relleno" });
+  relleno.style.cssText = `display:block;--color:${vale ? "var(--indice)" : "var(--texto2)"};transform:scaleX(${seguro})`;
+  pista.append(relleno);
+  const valor = Object.assign(document.createElement("span"), { className: "valor", textContent: `${Math.round(seguro * 100)} %` });
+  fila.append(nombre, pista, valor);
+  return fila;
 }
 
 /** Una orden, paso a paso: lo que oyó, lo que hizo y lo que contestó. */

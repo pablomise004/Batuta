@@ -273,3 +273,5 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 22px; border: 0; bo
   font: 13px/1.4 ui-monospace, Consolas, monospace; letter-spacing: 0.02em; color: var(--texto);
 }
 #claves-groq .boton { padding: 6px 12px; font-size: 13px; }
+
+#voz-oidos-caja h4 { margin: 16px 0 10px; }

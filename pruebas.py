@@ -1332,6 +1332,77 @@ class Hablar(unittest.TestCase):
 
         self.con_voz(prueba)
 
+    def test_tras_contestar_sigue_escuchando_sin_llamarle(self):
+        async def prueba(voz, sonar):
+            pedidos = []
+
+            async def pensar(pide, antes):
+                pedidos.append(pide)
+                return ("Bien, ¿y tú?" if len(pedidos) == 1 else "Me alegro."), []
+
+            async def contestar(*_):
+                pass
+
+            async def dejar_pasar():
+                for _ in range(50):
+                    await asyncio.sleep(0)
+
+            voz._cerebro.pensar, voz._contestar = pensar, contestar
+            voz._cerebro.dice = "Oye Windows, ¿qué tal?"
+            await sonar(3, 30)
+            desde = voz._sonido.oidas
+            await sonar(1, 3000)  # «Oye Windows, ¿qué tal?»
+            voz._empezar_charla(desde, voz._sonido.oidas, sola=False)
+            await sonar(1.5, 30)
+            await dejar_pasar()
+            self.assertEqual(len(pedidos), 1)
+            self.assertEqual((voz.estado["que"], voz.estado.get("sigue")), ("oyendo", True))  # sin volver a llamarle
+
+            voz._cerebro.dice = "Bien también"
+            await sonar(1, 3000)
+            await sonar(1.5, 30)
+            await dejar_pasar()
+            self.assertEqual(pedidos[1:], ["Bien también"])
+            self.assertEqual([a[1:] for a in voz._antes], [(pedidos[0], "Bien, ¿y tú?"), ("Bien también", "Me alegro.")])
+
+            await sonar(7, 30)  # si te callas, se acaba
+            await dejar_pasar()
+            self.assertEqual(voz.estado["que"], "espera")
+
+        self.con_voz(prueba)
+
+    def test_tras_hacer_algo_no_sigue_escuchando(self):
+        async def prueba(voz, sonar):
+            async def pensar(pide, antes):
+                return "", [{"que": "volumen", "valor": 0.5}]
+
+            async def contestar(*_):
+                pass
+
+            voz._cerebro.pensar, voz._contestar = pensar, contestar
+            voz._ordenes.hacer = lambda accion: "Volumen al 50 %"
+            voz._cerebro.dice = "Oye Windows, volumen a la mitad"
+            await sonar(3, 30)
+            desde = voz._sonido.oidas
+            await sonar(1, 3000)
+            voz._empezar_charla(desde, voz._sonido.oidas, sola=False)
+            await sonar(1.5, 30)
+            for _ in range(50):
+                await asyncio.sleep(0)
+            self.assertEqual(voz.estado["que"], "espera")
+
+        self.con_voz(prueba)
+
+    def test_se_ve_lo_seguro_que_estaba_al_llamarle(self):
+        async def prueba(voz, sonar):
+            voz._oye(["quiza"], 0)
+            self.assertEqual(voz.estado["que"], "espera")  # el primer indicio ya no enseña «Te escucho»
+            voz._oye(["oye", "0.31", "0.5", "1.4"], 0)
+            self.assertEqual(voz.estado["que"], "espera")
+            self.assertEqual([(o["seguro"], o["vale"]) for o in voz.estado["oidos"]], [(0.31, False)])
+
+        self.con_voz(prueba)
+
     def test_si_no_dices_nada_no_manda_nada(self):
         async def prueba(voz, sonar):
             await sonar(4, 30)

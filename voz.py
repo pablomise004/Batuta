@@ -23,6 +23,7 @@ from oido import MUESTRAS, Oido
 SEGURO = 0.5  # de 0 a 1: lo claro que tiene que oír que le llaman
 CALLA = 0.9  # segundos sin hablar que cierran la frase
 EMPIEZA = 5.0  # lo que espera a que digas algo después de «Oye Windows»
+SIGUE = 6.0  # tras contestarte, lo que espera por si sigues la conversación sin volver a llamarle
 LARGA = 14.0  # segundos que dura como mucho una frase
 RECUERDA = 180  # segundos en los que «¿y la de Francia?» todavía se entiende
 CONTESTA = 8.0  # segundos para decir que sí
@@ -105,7 +106,6 @@ class Voz:
         self._ordenes = ordenes.Ordenes(motor, musica, self)
         self._sonido_hilo = ThreadPoolExecutor(1, "volumen")  # Windows quiere el volumen siempre desde el mismo hilo
         self._oido = self._sonido = self._charla = None
-        self._quiza = False  # si se está enseñando una llamada que aún no es segura
         self._bajado = None  # (cómo estaba, cómo se ha dejado)
         self._turno_sonido = asyncio.Lock()
         self._tu_voz = None  # a cuántos decibelios le llamaste
@@ -115,6 +115,7 @@ class Voz:
         self.altavoces = 0  # ventanas abiertas que pueden hablar
         self.audio = None  # (número, mp3) de lo último que hay que decir
         self.ultimas = deque(maxlen=6)  # para verlo en «Por dentro». No se guarda en ningún sitio
+        self.oidos = deque(maxlen=6)  # lo seguro que estaba Windows cada vez que creyó oír «Oye Windows»
         self._fallo = None
         self._ahora = {"que": "espera"}
         self.gustos = {"si": False, "alto": True, "voz": "alvaro"}
@@ -145,6 +146,8 @@ class Voz:
             "gustos": self.gustos,
             "cupo": self._cupo(),
             "ultimas": list(self.ultimas),
+            "oidos": list(self.oidos),
+            "seguro": SEGURO,
         }
 
     def _cupo(self):
@@ -293,16 +296,14 @@ class Voz:
 
     def _oye(self, palabras, desde):
         """Lo que cuenta oido.exe: ver su cabecera."""
-        if palabras == ["quiza"] and self._ahora["que"] == "espera":
-            self._poner("oyendo", nivel=0)  # se ve en cuanto dices «Oye Windows», sin esperar al final de la frase
-            self._quiza = True
+        if len(palabras) < 4:
+            return  # «quiza» y «nada»: no se enseña nada hasta que esté seguro, que el ruido lo dispara a menudo
+        seguro = float(palabras[1])
+        if palabras[0] == "oye":
+            self.oidos.append({"hora": time.strftime("%H:%M:%S"), "seguro": round(seguro, 2), "vale": seguro >= SEGURO})
+            self._avisar()
+        if seguro < SEGURO:
             return
-        if len(palabras) < 4 or float(palabras[1]) < SEGURO:
-            if self._quiza and palabras != ["quiza"]:
-                self._quiza = False
-                self._poner("espera")
-            return
-        self._quiza = False
         a, b = (desde + int(float(s) * MUESTRAS) for s in palabras[2:4])
         if palabras[0] == "no":
             if self._ahora["que"] == "oyendo" and (self._charla is None or self._charla.done()):
@@ -339,35 +340,43 @@ class Voz:
         self._charla = asyncio.create_task(self._charlar(*datos, **mas))
 
     async def _charlar(self, desde, hasta, sola, llamada=True):
+        """Una charla: lo que le pides, su respuesta y, si era hablar y no hacer, lo que le digas después sin llamarle."""
         yo = asyncio.current_task()
         paso = {}
         try:
             self._tu_voz = None
-            self._poner("oyendo", nivel=0)
-            await self._bajar_sonido()
-            frase = await self._frase(desde, hasta, sola)
-            await self._subir_sonido()
-            if frase is None:
-                return
-            self._poner("pensando")
-            t = time.monotonic()
-            oido = await self._cerebro.oir(frase)
-            paso = {"oido": oido, "hecho": [], "ms": [round((time.monotonic() - t) * 1000)]}
-            pide = sin_llamada(oido) if llamada else oido
-            if not pide:
-                if pide is None:
-                    self.ultimas.append({**paso, "respuesta": "No iba conmigo"})
-                return
-            self._poner("pensando", oido=pide)
-            t = time.monotonic()
-            self._antes = [a for a in self._antes if t - a[0] < RECUERDA][-4:]
-            respuesta, acciones = await self._cerebro.pensar(pide, [a[1:] for a in self._antes])
-            paso["ms"].append(round((time.monotonic() - t) * 1000))
-            respuesta, en_alto = await self._cumplir(respuesta, acciones, paso["hecho"])
-            paso["respuesta"] = respuesta
-            self.ultimas.append(paso)
-            self._antes.append((time.monotonic(), pide, respuesta))
-            await self._contestar(respuesta, pide, en_alto)
+            espera = EMPIEZA
+            while True:
+                paso = {}
+                self._poner("oyendo", nivel=0, sigue=espera == SIGUE)
+                await self._bajar_sonido()
+                frase = await self._frase(desde, hasta, sola, espera=espera, sigue=espera == SIGUE)
+                await self._subir_sonido()
+                if frase is None:
+                    return
+                self._poner("pensando")
+                t = time.monotonic()
+                oido = await self._cerebro.oir(frase)
+                paso = {"oido": oido, "hecho": [], "ms": [round((time.monotonic() - t) * 1000)]}
+                pide = sin_llamada(oido) if llamada else oido
+                if not pide:
+                    if pide is None:
+                        self.ultimas.append({**paso, "respuesta": "No iba conmigo"})
+                    return
+                self._poner("pensando", oido=pide)
+                t = time.monotonic()
+                self._antes = [a for a in self._antes if t - a[0] < RECUERDA][-4:]
+                respuesta, acciones = await self._cerebro.pensar(pide, [a[1:] for a in self._antes])
+                paso["ms"].append(round((time.monotonic() - t) * 1000))
+                respuesta, en_alto = await self._cumplir(respuesta, acciones, paso["hecho"])
+                paso["respuesta"] = respuesta
+                self.ultimas.append(paso)
+                self._antes.append((time.monotonic(), pide, respuesta))
+                await self._contestar(respuesta, pide, en_alto)
+                if paso["hecho"] or not en_alto:
+                    return  # tras hacer algo, se acaba: que la tele no siga dando órdenes por ti
+                desde = hasta = self._sonido.oidas
+                sola, llamada, espera = True, False, SIGUE
         except (Fallo, asyncio.TimeoutError) as fallo:
             motivo = str(fallo) if isinstance(fallo, Fallo) else "No me llega sonido del micrófono."
             if paso:
