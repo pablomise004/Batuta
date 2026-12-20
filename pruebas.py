@@ -14,6 +14,7 @@ from aviso import explicar
 from cara import Cara
 from gestos import ESTIRADO, Control, Turno, _postura, analizar
 from contacto import LADO, Contacto, recortar
+from motor import Buscador
 from grabacion import Grabadora, leer
 from musica import Musica, sin_marco
 from puntero import Suavizador
@@ -491,6 +492,15 @@ class CuelloYCara(unittest.TestCase):
         for i in range(60):
             self.assertFalse(self.ver((600, 380), mano=(600 + i % 5, 380), con_cara=False))
 
+    def test_si_se_pierde_y_sigue_quieta_vuelve_enseguida(self):
+        for _ in range(30):
+            self.ver()
+        for _ in range(30):
+            self.ver((900, 400), mano=(900, 400))
+        for _ in range(120):  # cuatro segundos a oscuras sin verla, sin moverse del sitio
+            self.ver((900, 400))
+        self.assertTrue(self.ver((900, 400), mano=(900, 400)))
+
     def test_una_mano_que_se_levanta_cuenta_enseguida(self):
         for _ in range(30):
             self.ver()
@@ -815,6 +825,41 @@ class Grabar(unittest.TestCase):
             self.assertEqual(g.estado["sesiones"], 1)
             g.borrar()
             self.assertEqual((g.estado["sesiones"], list(g.carpeta.iterdir())), (0, []))
+
+
+class CambioDeBuscador(unittest.TestCase):
+    def setUp(self):
+        self.ven, self.cerrados = {1: True, 2: True}, []
+        self.b = Buscador()
+        self.b._crear = lambda n: types.SimpleNamespace(
+            detect_for_video=lambda imagen, marca: types.SimpleNamespace(hand_landmarks=[n] if self.ven[n] else []),
+            close=lambda: self.cerrados.append(n),
+        )
+
+    def ver(self, dos, t):
+        self.b.cambiar(dos, t)
+        return self.b.buscar(np.zeros((72, 128, 3), np.uint8), t).hand_landmarks
+
+    def test_el_de_antes_sigue_hasta_que_el_nuevo_la_encuentra(self):
+        self.assertEqual(self.ver(True, 0), [2])
+        self.ven[1] = False  # a oscuras, al nuevo le cuesta
+        for i in range(90):
+            self.assertEqual(self.ver(False, 1 + i / 30), [2])
+        self.ven[1] = True
+        self.assertEqual((self.ver(False, 5), self.cerrados), ([1], [2]))
+
+    def test_si_ninguno_la_ve_se_deja_de_mirar_con_dos(self):
+        self.ver(True, 0)
+        self.ven = {1: False, 2: False}
+        for i in range(30):
+            self.assertEqual(self.ver(False, 1 + i / 30), [])
+        self.assertEqual(self.cerrados, [2])
+
+    def test_si_se_arrepiente_vuelve_al_que_ya_la_tenia(self):
+        self.ver(True, 0)
+        self.ven[1] = False
+        self.ver(False, 1)
+        self.assertEqual((self.ver(True, 1.1), self.cerrados), ([2], [1]))
 
 
 class SeTocan(unittest.TestCase):

@@ -35,14 +35,16 @@ const filas = PASOS.map((p) => {
 
 // ── Conexión ──
 
-let canal, foto = null, ultimo = { camara: "apagada" };
+let caida = false, canal, foto = null, ultimo = { camara: "apagada" };
 const mandar = (orden) => canal.readyState === WebSocket.OPEN && canal.send(JSON.stringify(orden));
 
 function conectar() {
   canal = new WebSocket(`ws://${location.host}/canal`);
   canal.binaryType = "arraybuffer";
   canal.onmessage = (e) => recibir(e.data);
-  canal.onclose = () => { parar(); mostrar({ camara: "desconectada" }); setTimeout(conectar, 1000); };
+  // Si Batuta se ha cerrado y abierto, puede ser otra versión: esta página sería la antigua
+  canal.onopen = () => caida && location.reload();
+  canal.onclose = () => { caida = true; parar(); mostrar({ camara: "desconectada" }); setTimeout(conectar, 1000); };
 }
 
 async function recibir(datos) {

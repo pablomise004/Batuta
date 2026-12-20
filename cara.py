@@ -22,6 +22,9 @@ class Cara:
     ANTES = 0.8  # con qué momento se compara la imagen al aparecer una mano
     CAMBIO = 0.25  # parte de la mano que tiene que haber cambiado
     OLVIDO = 1.0  # una mano que se pierde menos que esto es la misma
+    # A oscuras, MediaPipe pierde varios segundos una mano que sigue ahí. Si ya se sabía que era de verdad, al
+    # volver no tiene que demostrarlo: quieta no podría, porque a su alrededor no cambia nada
+    OLVIDO_DE_VERDAD = 8.0
 
     def __init__(self):
         self._frente, self._perfil = (
@@ -122,6 +125,9 @@ class Cara:
         ruido = min(max(5 * np.median(resta), 6.0), 12.0)
         return bool(trozo.size) and bool((trozo > ruido).mean() > self.CAMBIO)
 
+    def _olvido(self, mano):
+        return self.OLVIDO_DE_VERDAD if mano["vale"] else self.OLVIDO
+
     def es_de_verdad(self, manos):
         """Para cada mano, si cuenta o es una sombra.
 
@@ -139,7 +145,7 @@ class Cara:
                 for m in self._manos
                 if np.linalg.norm(m["centro"] - centro) < ancho * 0.5
                 and 0.6 < palma / m["palma"] < 1.65
-                and self._t - m["t"] < (0.12 if dentro else self.OLVIDO)
+                and self._t - m["t"] < (0.12 if dentro else self._olvido(m))
             ]
             mano = min(candidatas, key=lambda m: np.linalg.norm(m["centro"] - centro), default=None)
             if mano is None:
@@ -154,7 +160,7 @@ class Cara:
         perdidas = [
             m
             for m in self._manos
-            if self._t - m["t"] < self.OLVIDO
+            if self._t - m["t"] < self._olvido(m)
             and all(np.linalg.norm(m["centro"] - v["centro"]) > ancho * 0.5 for v in vistas)
         ]
         self._manos = vistas + perdidas

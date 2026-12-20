@@ -132,6 +132,73 @@ class Fotos:
         pass
 
 
+class Buscador:
+    """MediaPipe buscando una mano o dos, sin soltar la que tiene al pasar de una cosa a la otra.
+
+    Con una tarda la mitad, pero cambiar obliga a empezar de cero, y a oscuras eso puede costar varios
+    segundos. Así que el de antes sigue de guardia hasta que el nuevo encuentra la mano.
+    """
+
+    GUARDIA = 0.5  # segundos sin ver nada tras los que el de antes ya no sirve
+
+    def __init__(self):
+        self.dos = None
+        self._actual = self._guardia = None
+        self._marca, self._t = 0, 0.0
+
+    def cambiar(self, dos, t):
+        if dos == self.dos:
+            return
+        self._actual, self._guardia = self._guardia, self._actual
+        if self._actual is None:
+            self._actual = self._crear(2 if dos else 1)
+        self.dos, self._t = dos, t
+
+    def buscar(self, imagen, t, completa=None):
+        """`completa` es lo que mira el de antes, si al nuevo se le ha tapado algo."""
+        self._marca = max(self._marca + 1, int(t * 1000))
+        visto = self._mirar(self._actual, imagen)
+        if self._guardia is None:
+            return visto
+        if visto.hand_landmarks:
+            self._guardia.close()
+            self._guardia = None
+            return visto
+        visto = self._mirar(self._guardia, imagen if completa is None else completa)
+        if visto.hand_landmarks:
+            self._t = t
+        elif t - self._t > self.GUARDIA:
+            self._guardia.close()
+            self._guardia = None
+        return visto
+
+    def _mirar(self, detector, imagen):
+        # A la mitad y promediando: MediaPipe la encoge sin promediar, y a oscuras el grano no le deja ver la mano
+        alto, ancho = imagen.shape[:2]
+        imagen = cv2.resize(imagen, (ancho // 2, alto // 2), interpolation=cv2.INTER_AREA)
+        rgb = cv2.cvtColor(imagen, cv2.COLOR_BGR2RGB)
+        return detector.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), self._marca)
+
+    def cerrar(self):
+        for detector in (self._actual, self._guardia):
+            if detector:
+                detector.close()
+        self._actual = self._guardia = self.dos = None
+
+    @staticmethod
+    def _crear(manos):
+        opciones = vision.HandLandmarkerOptions(
+            # Se pasa el contenido y no la ruta: MediaPipe falla con algunas rutas de Windows
+            base_options=BaseOptions(model_asset_buffer=MODELO.read_bytes()),
+            running_mode=vision.RunningMode.VIDEO,
+            num_hands=manos,
+            min_hand_detection_confidence=0.4,
+            min_hand_presence_confidence=0.6,  # con 0,5 se ve algo más a oscuras, pero con el doble de clics falsos
+            min_tracking_confidence=0.6,
+        )
+        return vision.HandLandmarker.create_from_options(opciones)
+
+
 class Motor(threading.Thread):
     def __init__(self, al_publicar, camara=0, fotos=None, grabadora=None):
         super().__init__(daemon=True)
@@ -251,52 +318,38 @@ class Motor(threading.Thread):
     def _sesion(self):
         self._publicar({"camara": "abriendo", "raton": False})
         fuente = Fotos(self._fotos) if self._fotos else Camara(self._indice)
+        buscador = Buscador()
         try:
             f8_pulsada()  # descarta pulsaciones anteriores
             self._raton.mirar_pantallas()
             self._cara = self._cara or Cara()
             self._cara.reiniciar()
             self._buscar_dos, self._cajas, self._turno = True, [], Turno()
-            while self._encendida.is_set() and not self._salir:
-                dos = self._buscar_dos
-                with self._crear_detector(2 if dos else 1) as detector:
-                    self._bucle(detector, fuente, dos)
+            self._bucle(buscador, fuente)
         finally:
+            buscador.cerrar()
             fuente.cerrar()
 
-    @staticmethod
-    def _crear_detector(manos):
-        opciones = vision.HandLandmarkerOptions(
-            # Se pasa el contenido y no la ruta: MediaPipe falla con algunas rutas de Windows
-            base_options=BaseOptions(model_asset_buffer=MODELO.read_bytes()),
-            running_mode=vision.RunningMode.VIDEO,
-            num_hands=manos,
-            min_hand_detection_confidence=0.4,
-            min_hand_presence_confidence=0.6,
-            min_tracking_confidence=0.6,
-        )
-        return vision.HandLandmarker.create_from_options(opciones)
-
-    def _bucle(self, detector, fuente, dos):
+    def _bucle(self, buscador, fuente):
         tiempos = deque(maxlen=30)
-        marca, solo = 0, None if dos else self._cajas[0]
-        while self._encendida.is_set() and not self._salir and dos == self._buscar_dos:
+        solo = None
+        while self._encendida.is_set() and not self._salir:
             imagen, t_foto = fuente.siguiente()
+            if self._buscar_dos != buscador.dos:
+                buscador.cambiar(self._buscar_dos, t_foto)
+                solo = None if buscador.dos else self._cajas[0]
+            dos = buscador.dos
             t0 = time.perf_counter()
             tiempos.append(t_foto)
             imagen = cv2.flip(imagen, 1)  # en espejo: tu derecha, a la derecha
             alto, ancho = imagen.shape[:2]
 
-            marca = max(marca + 1, int(t_foto * 1000))
             self._cara.mirar(imagen, t_foto)
             tapada = dos and self._cara.zona is not None and not self._manos_en_la_cara(ancho, alto)
             limpia = self._cara.tapar(imagen) if tapada else imagen
             if solo is not None:  # recién elegida: se tapa lo demás, para que no enganche otra mano
                 limpia = self._solo_caja(imagen, solo)
-            rgb = cv2.cvtColor(limpia, cv2.COLOR_BGR2RGB)
-            visto = detector.detect_for_video(
-                mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), marca
-            )
+            visto = buscador.buscar(limpia, t_foto, imagen)
             t1 = time.perf_counter()
 
             manos = self._medir(visto, ancho, alto)

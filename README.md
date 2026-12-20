@@ -139,6 +139,10 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 ## Cosas aprendidas
 
+- **A oscuras se perdía la mano.** En una grabación con poca luz se veía el 70 % del tiempo, y ahora el 90 %. Lo que más
+  pesaba: al pasar de buscar dos manos a seguir una se empezaba de cero, y en frío a oscuras MediaPipe no la encuentra.
+  Ahora el buscador de antes sigue de guardia hasta que el nuevo la tiene. Además, la imagen se reduce a la mitad
+  promediando, que quita el grano, y una mano que ya se sabía de verdad no tiene que volver a demostrarlo.
 - **El corazón tapado.** En dos grabaciones, con el pulgar y el corazón pegados, MediaPipe los veía juntos el 60 % de
   las veces y la red que mira la imagen, en torno al 90 %, siempre con la grabación que no había visto. En
   clics, que es lo que importa, la mejora es pequeña y con tan pocas grabaciones aún no es segura. Con el

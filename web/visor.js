@@ -31,7 +31,7 @@ const GESTOS = {
 
 // ── Conexión ──
 
-let canal;
+let canal, caida = false;
 let ultimo = { camara: "apagada", raton: false };
 let foto = null;
 let pintar = false;
@@ -40,7 +40,10 @@ function conectar() {
   canal = new WebSocket(`ws://${location.host}/canal`);
   canal.binaryType = "arraybuffer";
   canal.onmessage = (e) => recibir(e.data);
+  // Si Batuta se ha cerrado y abierto, puede ser otra versión: esta página sería la antigua
+  canal.onopen = () => caida && location.reload();
   canal.onclose = () => {
+    caida = true;
     mostrarEstado({ camara: "desconectada", raton: false });
     setTimeout(conectar, 1000);
   };
