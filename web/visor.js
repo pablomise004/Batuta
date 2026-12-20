@@ -23,7 +23,7 @@ const GESTOS = {
   perilla: ["Volumen", "Gira la mano: a la derecha sube y a la izquierda baja."],
   pinza_anular: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
   pinza_menique: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
-  dos: ["Scroll", "La página sigue a tus dedos, como en el móvil. Cuanto más los muevas, más rápido. Vuelve al centro para parar."],
+  dos: ["Scroll", "La página sigue a tus dedos, como en el móvil. Si los dejas lejos, sigue sola. Vuelve a tu postura para parar."],
   palma: ["Mano abierta", "El cursor espera. Vuelve al centro y sigue apuntando."],
   puno: ["Puño", "Mantenlo un momento para pausarlo todo."],
   pulgar: ["Pulgar arriba", "Servirá para confirmar; de momento solo lo reconozco."],
@@ -59,6 +59,7 @@ async function recibir(datos) {
     foto = nueva;
   }
   mostrarEstado(estado);
+  apuntarLectura(estado);
   pintar = true;
 }
 
@@ -154,6 +155,7 @@ function contarClics(eventos) {
     caja.firstElementChild.textContent = ++cuentas[ev.boton];
     caja.animate([{ background: "#4a4a4a", transform: "scale(0.96)" }, {}], { duration: 320, easing: "ease-out" });
     ondas.push({ t: performance.now(), boton: ev.boton });
+    apuntarClic(ev.boton);
   }
 }
 
@@ -569,5 +571,5 @@ for (const b of document.querySelectorAll("[data-capa]")) {
   };
 }
 
-conectar();
+addEventListener("load", conectar); // la gráfica tiene que estar lista antes
 requestAnimationFrame(fotograma);

@@ -122,6 +122,18 @@ body.pausado #lienzo { filter: grayscale(1) brightness(0.55); }
 .camino span { color: var(--texto2); font-size: 13px; }
 .camino .mal b { color: var(--acento); }
 
+/* La gráfica de lo que lee */
+.lectura { padding: 14px 16px; border-radius: 12px; background: var(--panel); }
+.lectura .titulo { flex-wrap: wrap; gap: 10px; }
+.lectura .botones { display: flex; flex-wrap: wrap; gap: 8px; }
+#grafica-parar { min-width: 84px; }
+#grafica { display: block; width: 100%; height: 250px; margin-top: 12px; border-radius: 8px; background: #101010; }
+#grafica-leyenda { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 10px; list-style: none; color: var(--texto2); font-size: 13px; }
+#grafica-leyenda li { display: flex; align-items: center; gap: 8px; }
+#grafica-leyenda li::before { content: ""; width: 12px; height: 12px; border-radius: 4px; background: var(--color); }
+#grafica-leyenda b:empty { display: none; }
+#grafica-leyenda b { min-width: 3.4em; color: var(--texto); font-weight: 600; }
+
 /* Panel */
 aside { display: grid; border-radius: 12px; background: var(--panel); }
 aside > section { padding: 16px 18px; }

@@ -19,7 +19,7 @@ El ratón no se mueve hasta que actives **Mover mi ratón**. **F8** lo para desd
 | Juntarlos, esperar 0,8 s y mover la mano | Arrastrar |
 | Mano abierta y juntar pulgar y corazón un instante | Clic derecho |
 | Mano abierta y juntar el pulgar con el anular o el meñique un instante | Clic de la rueda |
-| Índice y corazón estirados | Scroll, como una palanca: mueve los dedos, o la mano entera, y la página los sigue, como en el móvil (se puede invertir en **Ajustes**). Cuanto más lejos, más rápido; al volver hacia el centro, para |
+| Índice y corazón estirados | Scroll: mueve de golpe los dedos, o la mano entera, y la página los sigue, como en el móvil (se puede invertir en **Ajustes**). Si los dejas lejos, sigue sola. Volver despacio a tu postura la para y no mueve nada |
 | La mano en garra, a medio cerrar, como agarrando una ruedecita, y girarla | Volumen del ordenador: a la derecha sube y a la izquierda baja. De 0 a 100 en un giro; al abrir la mano se queda donde está |
 | Mano abierta | El cursor espera mientras recolocas la mano |
 | Puño mantenido 0,7 s | Pausa: se apaga todo. Repetirlo para seguir |
@@ -63,6 +63,9 @@ tamaño y qué datos quieres ver en directo. Ahí están también **Por dentro**
 cursor recorre lo que le queda de pantalla, haya los monitores que haya. Despacio va algo por detrás,
 para apuntar fino, y rápido por delante. Si aun así la mano se sale antes, ese lado de la pantalla se
 ilumina: abre la mano, vuelve al centro y sigue. Los ajustes se guardan en `ajustes.json`.
+
+**Lo que leo de tu mano** (en **Por dentro**) es una gráfica en directo de los últimos 12 segundos: la altura de los dedos y lo que
+se mueve la página, lo cerca que está cada dedo del pulgar, o la garra y el volumen. Cambia sola según el gesto, y se puede parar.
 
 **Ha fallado algo** guarda en `fallos/` el último minuto de gestos, para poder repetirlo y corregirlo:
 solo los puntos de la mano y los gestos, ninguna imagen.
@@ -112,7 +115,7 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
 - `isla/`: la ventana flotante (Electron + React). `principal.js` es la ventana. Lo que se ve: `isla.jsx`, con
   `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música) y `ajustes.jsx`. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
-- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor.
+- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica.
 - `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
   `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
 - `pruebas.py`: pruebas de los gestos, sin cámara (`.venv\Scripts\python.exe pruebas.py`).
@@ -193,10 +196,12 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
   parte del tiempo. Solo se para si el pulgar se está acercando deprisa.
 - **Dedos fuera de la imagen.** MediaPipe se los inventa, y de ahí salió un clic falso. Con ellos fuera no
   empieza ninguno.
-- **Scroll con dos dedos.** Donde pones los dedos es el centro. Cuenta lo altas que están las puntas en la imagen, así que
-  vale mover los dedos o la mano. Antes, cualquier subida después de bajar se tomaba por «los dedos volviendo a su
-  sitio»: simulado, bajar y luego subir fallaba 9 de cada 10 veces, y ahora ninguna. Al volver se para en el
-  acto, y solo va al revés si se cruza el centro. Que un dedo esté recto se mide con sus
+- **Scroll con dos dedos.** Cuenta lo altas que están las puntas en la imagen, así que vale mover los dedos o la mano.
+  Primero fue una palanca con un centro fijo, y no había forma de pararla: la mano vuelve a su postura, pero casi siempre
+  se pasa de donde empezó. Una grabación real dio la clave: al deslizar, los dedos van a entre 4 y 20 palmas por segundo,
+  y al volver, a una o dos. Ahora solo arranca lo rápido, y el centro acompaña a lo lento. En diez vídeos de uno en uno,
+  las líneas que iban al revés al volver pasaron de 65 a 2. Al cerrar el puño las puntas también caen deprisa, pero
+  entonces los dedos se doblan. Que un dedo esté recto se mide con sus
   propios huesos, en metros: así se distingue aunque apunte a la cámara.
 - **La isla líquida.** Todo el fondo se pinta en una capa con un filtro (desenfoque y mucho contraste en
   la transparencia). Para soltarse, dos formas necesitan 14 píxeles de separación.

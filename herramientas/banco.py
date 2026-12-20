@@ -200,7 +200,8 @@ GUIONES = {
     "soltar": [A, ("clic", 0.18, 1.0, 0, 0), ("clic", 0.5, 0.3, 0.12, 0), ("entreabierta", 0.15, 0.2, 0.12, 0), ("entreabierta", 0.1, 0.6, 0.12, 0)],
     "derecho": [("abierta", 0.25, 0.35, 0, 0), ("derecho", 0.20, 0.30, 0, 0), ("abierta", 0.20, 0.3, 0, 0)],
     "rueda": [("abierta", 0.25, 0.35, 0, 0), ("rueda", 0.22, 0.35, 0, 0), ("abierta", 0.20, 0.3, 0, 0)],
-    "scroll": [("dos", 0.25, 0.4, 0, 0), ("dos", 0.35, 0.5, 0, 0.09), ("dos", 0.5, 0.5, 0, -0.09), ("dos", 0.3, 0.3, 0, 0)],
+    # Como se hace de verdad: de golpe, y volviendo despacio hasta pasarse un poco de donde se empezó
+    "scroll": [("dos", 0.25, 0.4, 0, 0), ("dos", 0.25, 0.4, 0, 0.16), ("dos", 0.9, 0.5, 0, -0.03), ("dos", 0.25, 0.4, 0, -0.19), ("dos", 0.9, 0.5, 0, 0.02)],
     "recolocar": [A, ("abierta", 0.25, 0.2, 0, 0), ("abierta", 0.5, 0.2, 0.15, 0), ("apuntar", 0.25, 0.4, 0.15, 0)],
     "volumen": [A, ("agarre", 0.30, 0.4, 0, 0), ("agarre@45", 0.6, 0.3, 0, 0), ("agarre@-20", 0.7, 0.3, 0, 0), ("abierta@-10", 0.25, 0.3, 0, 0)],
     "pausa": [("puno", 0.25, 1.0, 0, 0), ("abierta", 0.25, 0.4, 0, 0), ("puno", 0.25, 1.0, 0, 0), ("abierta", 0.25, 0.3, 0, 0)],
@@ -273,8 +274,10 @@ def juzgar(nombre, tramos, pausas):
     if nombre == "scroll":
         if lineas(tramos[1]) > -1:
             return "no baja"
-        if lineas(tramos[2]) < 1:
+        if lineas(tramos[3]) < 1:
             return "no sube"
+        if any(o[0] == "girar" and o[1] * hacia > 0 for n, hacia in ((2, 1), (4, -1)) for o in tramos[n]):
+            return "se deshace al volver"
     if nombre == "soltar" and ("soltar", "izquierdo") not in tramos[3]:
         return "tarda en soltar"
     if nombre in ("mover", "arrastrar"):

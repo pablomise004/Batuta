@@ -46,7 +46,7 @@ const LEYENDA = [
   { id: "arrastrar", nombre: "Arrastrar", como: "Junta pulgar e índice, espera al aviso y mueve la mano.", pinza: "indice", quieta: true, flechas: "derecha" },
   { id: "derecho", nombre: "Clic derecho", como: "Abre la mano y junta pulgar y corazón un instante.", pinza: "corazon", fuera: ["indice", "anular", "menique"] },
   { id: "rueda", nombre: "Clic de rueda", como: "Abre la mano y junta el pulgar con el anular o el meñique un instante. Abre enlaces en otra pestaña.", pinza: "anular", fuera: ["indice", "corazon", "menique"] },
-  { id: "scroll", nombre: "Scroll", como: "Estira índice y corazón y súbelos o bájalos: los dedos solos o con la mano. Vuelve al centro para parar.", fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" },
+  { id: "scroll", nombre: "Scroll", como: "Estira índice y corazón y súbelos o bájalos de golpe. Si los dejas lejos, sigue. Al volver despacio, para.", fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" },
   { id: "volumen", nombre: "Volumen", como: "Pon la mano en garra, como agarrando una ruedecita, y gírala. A la derecha sube. Abre la mano para soltarla.", hecho: true, flechas: "giro" },
   { id: "recolocar", nombre: "Recolocar", como: "Abre la mano: el cursor espera mientras vuelves al centro.", fuera: ["indice", "corazon", "anular", "menique", "pulgar"] },
   { id: "pausa", nombre: "Pausa", como: "Mantén el puño un momento: se apaga todo. Repítelo para seguir.", fuera: [] },

@@ -45,6 +45,24 @@
       </div>
     </div>
 
+    <section class="lectura" aria-labelledby="grafica-titulo">
+      <div class="titulo">
+        <h3 id="grafica-titulo">Lo que leo de tu mano</h3>
+        <div class="botones">
+          <div class="grupo" role="radiogroup" aria-label="Qué enseña la gráfica">
+            <button role="radio" data-grafica="sola">Según el gesto</button>
+            <button role="radio" data-grafica="scroll">Scroll</button>
+            <button role="radio" data-grafica="clics">Clics</button>
+            <button role="radio" data-grafica="volumen">Volumen</button>
+          </div>
+          <button id="grafica-parar" class="boton suave">Parar</button>
+        </div>
+      </div>
+      <canvas id="grafica" role="img" aria-labelledby="grafica-titulo grafica-texto"></canvas>
+      <ul id="grafica-leyenda"></ul>
+      <p id="grafica-texto" class="nota"></p>
+    </section>
+
     <div class="fallo">
       <button id="fallo" class="boton suave" disabled>Ha fallado algo</button>
       <p id="fallo-texto" role="status">Guarda el último minuto de tus gestos para poder corregirlo. Solo los puntos de la mano, ninguna imagen.</p>
@@ -143,5 +161,6 @@
 <script src="/web/leyenda.js"></script>
 <script src="/web/mano.js"></script>
 <script src="/web/visor.js"></script>
+<script src="/web/grafica.js"></script>
 </body>
 </html>

@@ -342,6 +342,7 @@ class Control:
     de_canto: bool = False
     origen_scroll: float | None = None
     velocidad_scroll: float = 0.0
+    altura: float = 0.0  # la de los dedos, en palmas: lo que mira el scroll
     palanca: float = 0.0  # de -1 a 1, dónde están los dedos respecto al centro del scroll
     filtro: FiltroSuave = field(default_factory=FiltroSuave)
     filtro_giro: FiltroSuave = field(default_factory=lambda: FiltroSuave(corte_min=1.2, beta=0.04))
@@ -372,7 +373,11 @@ class Control:
     _t_scroll: float = -10.0
     _tope: float = 0.0
     _t_asiento: float = 0.0
-    _volviendo: bool = False  # los dedos vuelven hacia el centro: está parado hasta que lo crucen
+    _t_tope: float = 0.0  # la última vez que los dedos seguían alejándose
+    _rectos: float = 1.0  # lo rectos que suelen estar los dos dedos
+    _pico: float = 0.0  # lo más lejos que llegaron antes de volver
+    _sentido: int = 0  # hacia dónde desliza, en el de los dedos: 1 arriba, -1 abajo, 0 parado
+    _frenado: int = 0  # hacia dónde deslizaba, mientras los dedos vuelven
     _palma_scroll: float = PALMA_NORMAL  # se fija al empezar: si no, el scroll se movería con ella
     _quietos: tuple = (0.0, 0.0)  # última altura de los dedos, y desde cuándo no se apartan de ella
     _dedo_cuenta: str | None = None
@@ -449,6 +454,11 @@ class Control:
     def vista(self):
         """Cuándo se vio la mano por última vez."""
         return self._t_vista
+
+    @property
+    def garra(self):
+        """Lo abierta que está la mano: por debajo de 1 agarra la ruedecita."""
+        return self._garra
 
     @property
     def con_mano(self):
@@ -870,22 +880,34 @@ class Control:
             movido.append(float(v) * px * self.sensibilidad)
         return [("mover", *movido)]
 
-    SCROLL_MAXIMO = 25.0  # líneas de rueda por segundo
-    # Todo en palmas. Con solo los dedos se recorre algo más de una; con la mano, lo que quieras
-    ZONA_MUERTA = 0.12
-    LEJOS_DEL_CENTRO = 1.0  # más allá, el centro sigue a la mano, para no tener que deshacer tanto
-    RETROCESO = 0.15  # volver esto hacia atrás ya es querer parar
+    SCROLL_MAXIMO = 25.0  # líneas de rueda por segundo, dejando los dedos lejos
+    SCROLL_DE_GOLPE = 60.0  # y mientras se mueven
+    # Todo en palmas. Con solo los dedos se recorre algo más de una; con la mano, lo que quieras.
+    # Al deslizar a propósito los dedos van a entre 3 y 20 palmas por segundo; al volver a su postura, a una o dos
+    SIN_QUERER = 0.7  # más despacio que esto no desliza: el centro se va con la mano…
+    AL_VOLVER = 1.5  # …y volviendo, menos que esto
+    ARRANCA = 0.16  # lo que hay que sacarle al centro para empezar
+    POR_PALMA = 3.5  # líneas que avanza la página con cada palma que se mueven los dedos
+    AGUANTA = 0.2  # segundos sin volver, tras moverlos, para que siga deslizando sola
+    CERCA_DEL_CENTRO = 0.4  # un movimiento corto avanza lo que se mueve y ya está: no sigue solo
+    LEJOS_DEL_CENTRO = 1.3  # donde ya va lo más rápido que puede
+    AFLOJA = 0.06  # al volver esto hacia atrás deja de seguir sola…
+    RETROCESO = 0.18  # …y con esto ya ha parado. Menos puede ser el rebote de los dedos al llegar
+    CANSANCIO = 0.25  # palmas por segundo: manteniéndola, la mano se cae un poco, y eso no es volver
+    DE_LARGO = 0.35  # al volver hay que pasarse esto de donde empezaste para ir en el otro sentido
+    DOBLARSE = 0.07  # si de pronto están menos rectos que esto, caen porque se cierra la mano
     ASIENTO = 0.15  # segundos en los que el centro sigue a los dedos, mientras los colocas
     QUIETOS = 0.08  # moverse menos que esto es estar quietos…
-    ESPERA_CENTRO = 0.25  # …y si paras a medio volver, el centro pasa a estar ahí
-    DERIVA = 2.5  # segundos: parado, el centro se va acercando a la mano, que siempre se cae un poco
+    ESPERA_CENTRO = 0.3  # …y si paras de volver, el centro pasa a estar ahí
 
     def _actualizar_scroll(self, mano, t, dt):
-        """Una palanca: donde pones los dedos es el centro. Por encima sube y por debajo baja, o al revés.
+        """Mover los dedos de golpe desliza la página con ellos, hacia arriba o hacia abajo, o al revés.
 
-        Cuanto más lejos, más rápido. Al volver hacia el centro se para en el acto, y si pasas de
-        largo va en el otro sentido. Da igual mover solo los dedos o la mano entera.
+        Si los dejas ahí sigue sola, más rápido cuanto más lejos. Al volver se para en el acto, y volver no
+        desliza en el otro sentido: la mano vuelve despacio y casi siempre se pasa de donde estaba. Da igual
+        mover solo los dedos o la mano entera.
         """
+        self.altura = mano["altura"] / self._palma_scroll
         if self.postura != "dos" or self.pinza:
             # Si solo ha sido un parpadeo, al volver sigue con el mismo centro
             if self.origen_scroll is not None and t - self._t_scroll > self.PARPADEO:
@@ -897,43 +919,77 @@ class Control:
             self.velocidad_scroll = 0.0
             return []
         if self.origen_scroll is None:
-            self._t_asiento, self._volviendo = t, False
+            self._t_asiento = t
             self._palma_scroll = mano["palma"]
             self.filtro_dedos.reiniciar()
-        y = float(self.filtro_dedos(mano["altura"] / self._palma_scroll, t))
-        if abs(y - self._quietos[0]) > self.QUIETOS:
-            self._quietos = (y, t)
+        y = self.altura = float(self.filtro_dedos(mano["altura"] / self._palma_scroll, t))
+        rectos = (mano["recto"]["indice"] + mano["recto"]["corazon"]) / 2
         # Mientras colocas los dedos aún se mueven: eso no es subir ni bajar
         if t - self._t_asiento < self.ASIENTO:
+            self._sentido = self._frenado = 0
             self.origen_scroll = self._tope = y
+            self._quietos = (y, t)
+            self._rectos = rectos
             self.palanca = self.velocidad_scroll = 0.0
             return []
+        self._rectos += (rectos - self._rectos) * min(dt / 0.4, 1)
+        if self._rectos - rectos > self.DOBLARSE and y < self._tope:
+            if not self._sentido:
+                self._tope = self.origen_scroll = y
+            self.velocidad_scroll = 0.0
+            return []
+        if abs(y - self._quietos[0]) > self.QUIETOS:
+            self._quietos = (y, t)
 
-        d = y - self.origen_scroll  # positivo: hacia arriba
-        if abs(d) > self.LEJOS_DEL_CENTRO:
-            self.origen_scroll = y - math.copysign(self.LEJOS_DEL_CENTRO, d)
-            d = y - self.origen_scroll
-        if abs(d) <= self.ZONA_MUERTA:
-            self._tope, self._volviendo = y, False
-            self.origen_scroll += d * min(dt / self.DERIVA, 1)
-        elif self._volviendo:
-            # `_tope` es ahora lo más que ha vuelto: si se aleja otra vez del centro, sigue como iba
-            self._tope = min(self._tope, y) if d > 0 else max(self._tope, y)
-            if abs(y - self._tope) > self.RETROCESO:
-                self._tope, self._volviendo = y, False
-            elif t - self._quietos[1] > self.ESPERA_CENTRO:
-                self.origen_scroll, self._tope, self._volviendo, d = y, y, False, 0.0
+        avance = 0.0  # palmas que la página acompaña a los dedos
+        if not self._sentido:
+            avance = self._arrancar(y, t, dt)
         else:
-            if (self._tope - self.origen_scroll) * d < 0:  # ha cruzado el centro de golpe
+            avance = (y - self._tope) * self._sentido
+            if avance > 0:
+                if avance > self.SIN_QUERER * dt:
+                    self._t_tope = t
                 self._tope = y
-            self._tope = max(self._tope, y) if d > 0 else min(self._tope, y)
-            if abs(y - self._tope) > self.RETROCESO:
-                self._volviendo, self._tope, self._quietos = True, y, (y, t)
-        self.palanca = d / self.LEJOS_DEL_CENTRO
-        fuerza = 0.0 if self._volviendo else max(abs(d) - self.ZONA_MUERTA, 0) ** 1.5 * 70 * self.sensibilidad_scroll
-        sentido = -d if self.como_el_movil else d
-        self.velocidad_scroll = math.copysign(min(fuerza, self.SCROLL_MAXIMO), sentido) if fuerza else 0.0
-        return [("girar", self.velocidad_scroll * dt)] if self.velocidad_scroll else []
+            elif -avance > self.RETROCESO:
+                self._pico = self._tope
+                self._frenado, self._sentido, self._tope, self._quietos = self._sentido, 0, y, (y, t)
+            else:
+                self._tope -= self._sentido * min(self.CANSANCIO * dt, -avance)
+            avance = max(avance, 0.0) * self._sentido
+        self.palanca = min(max((y - self.origen_scroll) / self.LEJOS_DEL_CENTRO, -1.0), 1.0)
+
+        v = avance * self.POR_PALMA / max(dt, 1e-3)
+        v = math.copysign(min(abs(v), self.SCROLL_DE_GOLPE), v)
+        aguanta = t - self._t_tope - self.AGUANTA
+        if self._sentido and aguanta > 0:
+            lejos = abs(self._tope - self.origen_scroll) - self.CERCA_DEL_CENTRO
+            lejos = min(max(lejos / (self.LEJOS_DEL_CENTRO - self.CERCA_DEL_CENTRO), 0.0), 1.0)
+            vuelve = min(abs(y - self._tope) / self.AFLOJA, 1.0)
+            v += self._sentido * self.SCROLL_MAXIMO * lejos * min(aguanta / 0.25 + 0.2, 1.0) * (1 - vuelve)
+        if abs(v) < 0.2:  # la cola del suavizado
+            v = 0.0
+        self.velocidad_scroll = v * self.sensibilidad_scroll * (-1 if self.como_el_movil else 1)
+        return [("girar", self.velocidad_scroll * dt)] if v else []
+
+    def _arrancar(self, y, t, dt):
+        """Parado: mira si los dedos salen de golpe. Devuelve lo que ya han avanzado, en palmas."""
+        if self._frenado and t - self._quietos[1] > self.ESPERA_CENTRO:
+            self._frenado, self.origen_scroll, self._tope = 0, y, y  # ya ha vuelto: este es el centro nuevo
+        d = y - self._tope  # parado, `_tope` persigue a los dedos sin correr más de lo que se corre sin querer
+        volviendo = self._frenado and (y - self.origen_scroll) * self._frenado > -self.DE_LARGO
+        if volviendo and d * self._frenado < 0:
+            self._tope, d = y, 0.0
+        if abs(d) < self.ARRANCA:
+            corre = self.AL_VOLVER if self._frenado else self.SIN_QUERER
+            self._tope += math.copysign(min(corre * dt, abs(d)), d)
+            if not self._frenado:
+                self.origen_scroll = self._tope
+            return 0.0
+        # Si ha dado la vuelta de un tirón, empezó arriba del todo: hasta ahí, volver será solo volver
+        al_reves = self._frenado and d * self._frenado < 0
+        self.origen_scroll, self._tope = self._pico if al_reves else self._tope, y
+        self._sentido, self._frenado, self._t_tope = int(math.copysign(1, d)), 0, t
+        return d
 
 
 class Turno:

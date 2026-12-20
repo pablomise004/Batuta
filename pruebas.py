@@ -178,7 +178,7 @@ class Ordenes(unittest.TestCase):
 
     def test_pasadas_con_los_dedos(self):
         """Bajarlos y volver, varias veces: solo baja. La vuelta no deshace lo bajado."""
-        for segundos in (0.15, 0.3, 0.5):
+        for segundos in (0.1, 0.15, 0.25):
             c = Control()
             _, t = pasar(c, dedos(60), 0, 0.5)
             for _ in range(4):
@@ -192,13 +192,12 @@ class Ordenes(unittest.TestCase):
     def test_scroll_en_los_dos_sentidos_y_parar(self):
         c = Control()
         _, t = pasar(c, dedos(60), 0, 0.5)
-        sube, t = self.mover_dedos(c, 60, 15, t, 0.3)
-        sigue, t = self.mover_dedos(c, 15, 15, t, 0.5)  # si los dejas arriba, sigue
-        self.assertTrue(min(sube + sigue) > 0 and len(sigue) == 15)
-        self.mover_dedos(c, 15, 60, t, 0.3)
+        sube, t = self.mover_dedos(c, 60, 10, t, 0.15)
+        self.assertTrue(sube and min(sube) > 0)
+        self.mover_dedos(c, 10, 60, t, 0.3)
         parado, t = self.mover_dedos(c, 60, 60, t + 0.3, 0.5)
         self.assertEqual(parado, [])
-        baja, t = self.mover_dedos(c, 60, 110, t, 0.3)
+        baja, t = self.mover_dedos(c, 60, 115, t, 0.15)
         self.assertTrue(baja and max(baja) < 0)
 
     def test_colocar_los_dedos_no_hace_scroll(self):
@@ -230,31 +229,67 @@ class Ordenes(unittest.TestCase):
         return [o[1] for o in ordenes if o[0] == "girar"], t
 
     def test_scroll_con_la_mano_entera(self):
-        """Bajar y, sin parar, subir: nada más pasar del centro ya sube."""
-        for segundos in (0.2, 0.4, 0.8):
+        """Bajar, dejarla ahí y, de un tirón, subir."""
+        for segundos in (0.2, 0.3):
             c = Control()
             _, t = pasar(c, dedos(60), 0, 0.5)
-            baja, t = self.mover_la_mano(c, 0, -0.15, t, segundos)
-            sigue, t = self.mover_la_mano(c, -0.15, -0.15, t, 0.5)
-            sube, t = self.mover_la_mano(c, -0.15, 0.12, t, segundos)
-            arriba, t = self.mover_la_mano(c, 0.12, 0.12, t, 0.5)
-            self.assertTrue(max(baja + sigue) < 0 and len(sigue) == 15)
-            self.assertTrue(len(arriba) == 15 and min(arriba) > 0, (segundos, arriba))
-            vuelve, t = self.mover_la_mano(c, 0.12, 0, t, segundos)
+            baja, t = self.mover_la_mano(c, 0, -0.25, t, segundos)
+            sigue, t = self.mover_la_mano(c, -0.25, -0.25, t, 1)
+            sube, t = self.mover_la_mano(c, -0.25, 0.2, t, segundos)
+            arriba, t = self.mover_la_mano(c, 0.2, 0.2, t, 1)
+            self.assertTrue(max(baja + sigue) < 0 and sum(sigue) < -8, (segundos, sigue))
+            self.assertTrue(min(arriba) > 0 and sum(arriba) > 8, (segundos, arriba))
+            vuelve, t = self.mover_la_mano(c, 0.2, 0, t, segundos)
             parado, t = self.mover_la_mano(c, 0, 0, t, 0.5)
             self.assertEqual(parado, [])
+
+    def test_un_video_y_volver_despacio(self):
+        """Como se mueve una mano real: de golpe, y vuelta lenta que se pasa de donde empezó."""
+        c = Control()
+        _, t = pasar(c, dedos(60), 0, 0.5)
+        for _ in range(3):
+            video, t = self.mover_la_mano(c, 0, 0.3, t, 0.25)
+            vuelta, t = self.mover_la_mano(c, 0.3, -0.12, t, 1.6)
+            espera, t = self.mover_la_mano(c, -0.12, 0, t, 0.8)
+            self.assertTrue(2 < sum(video) < 8, video)
+            self.assertLess(abs(sum(vuelta)), 1, vuelta)
+            self.assertEqual(espera, [])
+
+    def test_cerrar_el_puno_no_hace_scroll(self):
+        """Al doblarse, las puntas caen tan deprisa como al deslizar."""
+        c = Control()
+        _, t = pasar(c, dedos(30), 0, 0.6)
+        a, b, ordenes = np.array(dedos(30)["puntos"]), np.array(mano()["puntos"]), []
+        for k in np.linspace(0, 1, 7):
+            o, t = pasar(c, analizar([tuple(q) for q in (1 - k) * a + k * b], 1000, 1000), t, 1 / 30)
+            ordenes += o
+        self.assertLess(sum(abs(o[1]) for o in ordenes if o[0] == "girar"), 1)
+
+    def test_colocarse_despacio_no_hace_scroll(self):
+        for hasta in (0.2, -0.2):
+            c = Control()
+            _, t = pasar(c, dedos(60), 0, 0.5)
+            o, t = self.mover_la_mano(c, 0, hasta, t, 1.2)
+            self.assertEqual(o, [])
+
+    def test_un_movimiento_corto_no_sigue_solo(self):
+        """Para leer: avanza unas líneas y se queda ahí aunque no vuelvas."""
+        c = Control()
+        _, t = pasar(c, dedos(60), 0, 0.5)
+        poco, t = self.mover_la_mano(c, 0, 0.1, t, 0.15)
+        quieta, t = self.mover_la_mano(c, 0.1, 0.1, t, 1)
+        self.assertTrue(0.5 < sum(poco) + sum(quieta) < 3, (poco, quieta))
+        self.assertEqual(quieta[10:], [])
 
     def test_si_paras_a_medio_volver_desde_ahi_sube_y_baja(self):
         for hacia in (1, -1):
             c = Control()
             _, t = pasar(c, dedos(60), 0, 0.5)
-            _, t = self.mover_la_mano(c, 0, -0.2, t, 0.4)
-            _, t = self.mover_la_mano(c, -0.2, -0.12, t, 0.2)
-            quieto, t = self.mover_la_mano(c, -0.12, -0.12, t, 0.5)
+            _, t = self.mover_la_mano(c, 0, -0.3, t, 0.2)
+            _, t = self.mover_la_mano(c, -0.3, -0.15, t, 0.2)
+            quieto, t = self.mover_la_mano(c, -0.15, -0.15, t, 0.6)
             self.assertEqual(quieto, [])
-            fin = -0.12 + hacia * 0.07
-            _, t = self.mover_la_mano(c, -0.12, fin, t, 0.2)
-            o, t = self.mover_la_mano(c, fin, fin, t, 0.3)
+            o, t = self.mover_la_mano(c, -0.15, -0.15 + hacia * 0.15, t, 0.15)
             self.assertTrue(o and all(x * hacia > 0 for x in o), (hacia, o))
 
     def test_los_dedos_caidos_ni_pausan_ni_salen_del_scroll(self):
