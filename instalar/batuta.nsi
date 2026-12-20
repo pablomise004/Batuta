@@ -68,4 +68,6 @@ Section "Uninstall"
   Delete "$DESKTOP\Batuta.lnk"
   RMDir /r "$LOCALAPPDATA\Programs\Batuta"
   DeleteRegKey HKCU "${CLAVE}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Batuta"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Batuta"
 SectionEnd

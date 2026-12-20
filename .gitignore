@@ -6,3 +6,9 @@ musica/musica.exe
 isla/node_modules/
 isla/.datos/
 instalar/salida/
+
+# Claves: nunca en el repositorio
+.env
+.env.*
+*.key
+claves*

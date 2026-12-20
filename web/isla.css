@@ -44,6 +44,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .carga { width: 96px; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--pista); overflow: hidden; }
 .carga i { display: block; height: 100%; background: var(--tono); transform-origin: 0 50%; transition: transform 50ms linear; }
 
+.hueco { flex: none; overflow: hidden; }
 .senal { position: relative; flex: none; width: 46px; height: 48px; }
 .icono { position: absolute; inset: 0; display: grid; place-items: center; }
 .icono svg { width: 26px; height: 26px; }
@@ -65,6 +66,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .gota.marco { height: 18px; border-radius: 8px; }
 .mini-isla { padding: 17px 10px 4px; }
 .mini-isla .fila { min-height: 22px; gap: 8px; }
+.mini-isla .hueco { margin-right: -8px; } /* su hueco ya cuenta la separación, para que se vaya con él */
 .mini-isla .senal { width: 20px; height: 20px; }
 .mini-isla .icono svg { width: 18px; height: 18px; }
 .mini-isla .gotitas { transform: scale(0.55); }
@@ -214,6 +216,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .pareja { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pareja .opciones button { font-size: 12px; white-space: nowrap; }
 
+.linea { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.panel .linea h3 { margin: 0; }
+.linea .opciones { width: 130px; }
+.linea.ancha .opciones { width: 260px; }
+
 .fichas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .fichas button { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; border-radius: 10px; background: var(--pieza); color: var(--texto2); font-size: 12.5px; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease, transform 140ms var(--salida); }
 .fichas i { flex: none; width: 9px; height: 9px; border-radius: 3px; background: #4a4a4a; transition: background-color 140ms ease, transform 260ms cubic-bezier(0.34, 1.7, 0.64, 1); }
@@ -224,6 +231,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 .mas { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 14px; }
 .mas button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 11px; background: var(--pieza); transition: background-color 140ms ease, transform 140ms var(--salida); }
+.mas .seguro { color: var(--acento); }
 .mas svg { width: 20px; height: 20px; }
 
 @media (prefers-reduced-motion: reduce) {

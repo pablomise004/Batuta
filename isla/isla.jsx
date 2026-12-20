@@ -7,7 +7,7 @@ import { Cancion, Caratula, Ondas, Tarjeta } from "./musica.jsx";
 import { Recuadro } from "./vista.jsx";
 
 // Fuera de la ventana de Electron (en un navegador, para probar) no hay a quién avisar
-const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), alMudarse() {}, alSaludar() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
+const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
 
 // ── Dibujos ──
 
@@ -29,6 +29,8 @@ const TRAZOS = {
   ajustes: <><path d="M4 7h8M18 7h2M4 17h2M12 17h8" /><circle cx="15" cy="7" r="2.700" /><circle cx="9" cy="17" r="2.700" /></>,
   mover: <path d="M5 3.500 10 20l2.600-6.800L19.500 10.500z" />,
   cerrar: <path d="m6 6 12 12M18 6 6 18" />,
+  ocultar: <path d="M4 19.500h16M12 4v10.500M7.500 10.500l4.500 4.500 4.500-4.500" />,
+  salir: <path d="M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0" />,
   musica: <path d="M9 17.5V6l9-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM18 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" />,
   batuta: <path d="M5 19 19.500 4.500M5 19l-1.200.2a1.600 1.600 0 0 1 .2-1.200l3-2.500 1 1z" />,
 };
@@ -57,7 +59,7 @@ function contar(e) {
     case "rueda": case "casi_rueda": return { icono: "clic", titulo: "Clic de rueda", tono: COLOR.rueda };
     case "scroll": {
       const v = e.scroll.velocidad;
-      return { icono: v > 0 ? "subir" : v < 0 ? "bajar" : "scroll", titulo: v > 0 ? "Subiendo" : v < 0 ? "Bajando" : "Scroll", nota: v ? null : "Sube o baja los dedos o la mano", tono: "var(--acento)" };
+      return { icono: v > 0 ? "subir" : v < 0 ? "bajar" : "scroll", titulo: v > 0 ? "Subiendo" : v < 0 ? "Bajando" : "Scroll", nota: v ? null : "Mueve los dedos o la mano", tono: "var(--acento)" };
     }
     case "borde": return { icono: "aviso", titulo: "Te sales de la cámara", nota: `Por ${lado}`, tono: "var(--acento)" };
     case "fuera": return { icono: "aviso", titulo: "Se ha salido la mano", nota: `Por ${lado}`, tono: "var(--acento)" };
@@ -91,8 +93,10 @@ function useBatuta() {
   const [musica, sonar] = useState({ hay: false });
   const canal = useRef(null);
   const foto = useRef(null);
+  const oculta = useRef(false); // sin nadie que la vea, no se dibuja nada
   useEffect(() => {
-    let vivo = true;
+    let vivo = true, visto = "";
+    ventana.alOcultarse((si) => (oculta.current = si));
     const conectar = () => {
       const c = (canal.current = new WebSocket(`ws://${location.host}/canal?isla`));
       c.binaryType = "arraybuffer";
@@ -101,6 +105,9 @@ function useBatuta() {
         if (typeof data === "string") return sonar({ ...JSON.parse(data).musica, desde: performance.now() });
         const largo = new DataView(data).getUint32(0, true);
         const nuevo = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 4, largo)));
+        const importa = `${nuevo.camara} ${nuevo.raton}`;
+        if (oculta.current && importa === visto) return;
+        visto = importa;
         const llega = data.byteLength > 4 + largo
           ? await createImageBitmap(new Blob([new Uint8Array(data, 4 + largo)], { type: "image/jpeg" }))
           : null;
@@ -129,7 +136,7 @@ function useVista(e) {
   const ahora = performance.now();
   if (e.camara !== "encendida") {
     Object.assign(m, { codigo: null, ultimo: null, clic: null, vista: ESTADOS.abriendo });
-    return [ESTADOS[e.camara] ?? ESTADOS.apagada, null];
+    return [ESTADOS[e.camara] ?? ESTADOS.apagada, null, false];
   }
   if (e.aviso.codigo !== m.codigo) Object.assign(m, { codigo: e.aviso.codigo, desde: ahora });
   const nuevo = e.eventos.at(-1);
@@ -140,7 +147,15 @@ function useVista(e) {
   let vista = ahora - m.desde < (SIN_PRISA[m.codigo] ?? 0) ? m.vista : contar(e);
   if (!vista && m.clic) vista = { icono: "clic", titulo: CLICS[m.clic.boton], tono: COLOR[m.clic.boton] };
   m.vista = vista ?? NORMAL; // mientras no está claro lo siguiente, se queda lo de antes
-  return [m.vista, m.clic];
+  return [m.vista, m.clic, ahora - m.desde > YA_LO_SABES];
+}
+
+/** Si hay mano que enseñar. Un parpadeo de la cámara no cuenta, y al salirse se queda un momento para ver por dónde. */
+function useHayMano(e) {
+  const vista = useRef(-1e9);
+  const ahora = performance.now();
+  if (e.manos?.length && e.aviso.codigo !== "escribiendo") vista.current = ahora;
+  return ahora - vista.current < (e.aviso?.codigo === "fuera" ? YA_LO_SABES : 1000);
 }
 
 // ── Piezas ──
@@ -148,7 +163,14 @@ function useVista(e) {
 const SALIDA = [0.23, 1, 0.32, 1];
 // Minimizada solo se dice con palabras lo que hay que saber ya; lo demás se ve en el dibujo
 const URGE = new Set(["borde", "fuera", "cerca", "lejos", "canto", "pausando", "reanudando", "pausado", "relevo"]);
+const YA_LO_SABES = 4000; // pasado este rato sobra el texto: si la mano no vuelve es que no la estás usando
 const ASOMA = 3200; // al cambiar de canción, la isla se abre este rato para decir cuál es
+
+/** Lo que aparece y desaparece haciendo sitio: la isla crece y encoge con ello. */
+const Hueco = ({ ancho, quieto, children }) => (
+  <motion.div className="hueco" initial={{ width: 0, opacity: 0 }} animate={{ width: ancho, opacity: 1 }} exit={{ width: 0, opacity: 0 }}
+    transition={quieto ? { duration: 0 } : { width: { duration: 0.26, ease: SALIDA }, opacity: { duration: 0.14 } }}>{children}</motion.div>
+);
 
 const Gotitas = () => <span className="gotitas" aria-hidden="true"><i /><i /><i /></span>;
 
@@ -172,10 +194,13 @@ const Palanca = ({ donde, va }) => (
 
 function Isla() {
   const [e, mandar, foto, sonido] = useBatuta();
-  const [vista, clic] = useVista(e);
+  const [vista, clic, sabido] = useVista(e);
   const [gustos, cambiar] = useGustos();
+  const hayMano = useHayMano(e);
   const [abierto, abrir] = useState(null); // null, "botones" o "ajustes"
   const [mudando, mudar] = useState(false);
+  const [oculta, esconder] = useState(false);
+  const [arranque, saberArranque] = useState(null); // null: no se puede elegir
   const [medida, medir] = useState({ width: 44, height: 44 });
   const [panel, medirPanel] = useState({ ancho: 428, alto: 400 });
   const [pantallas, contarPantallas] = useState(1);
@@ -187,7 +212,9 @@ function Isla() {
   const pedir = useCallback((orden, valor) => mandar({ musica: orden, valor }), []);
   const [asoma, asomar] = useState(false);
   const mini = gustos.isla === "mini" && !abierto && !asoma;
-  const arriba = mini ? PEGADA : ARRIBA;
+  // Un recuadro vacío no dice nada. Con los ajustes abiertos se ve siempre, para elegir
+  const conRecuadro = encendida && (hayMano || abierto === "ajustes");
+  const arriba = oculta ? -(medida.height + 30) : mini ? PEGADA : ARRIBA;
 
   // La isla nace como una gota que cae de arriba, y crece y encoge hasta lo que mide su contenido
   const muelle = quieto ? { stiffness: 1e4, damping: 200 } : { stiffness: 330, damping: 25 };
@@ -238,6 +265,9 @@ function Isla() {
       espera = setTimeout(() => abrir((a) => (a === "ajustes" ? a : si ? "botones" : null)), si ? (pegada.current ? 220 : 140) : 320);
     });
     ventana.alCambiarPantallas(contarPantallas);
+    ventana.alOcultarse((si) => { esconder(si); if (si) abrir(null); });
+    ventana.alCambiarArranque(saberArranque);
+    ventana.alOrdenar(mandar);
     ventana.lista();
     ventana.alMudarse((llega) => mudar(!llega));
     ventana.alSaludar(() => {
@@ -267,27 +297,18 @@ function Isla() {
     if (clic && !quieto) animate(aplasta, [1, 0.965, 1.012, 1], { duration: 0.34 });
   }, [clic?.id]);
 
-  // Cerrar pide un segundo clic, para no cerrarla sin querer
-  const [seguro, preguntar] = useState(0);
-  useEffect(() => {
-    if (!seguro) return;
-    const espera = setTimeout(() => preguntar(0), 3000);
-    return () => clearTimeout(espera);
-  }, [seguro]);
-  useEffect(() => { if (abierto !== "botones") preguntar(0); }, [abierto]);
-  const cerrar = () => {
-    if (!seguro) preguntar(performance.now());
-    else if (performance.now() - seguro > 450) mandar({ cerrar: true }); // un doble clic no vale
-  };
+  useEffect(() => { ventana.estado(e.camara, !!e.raton); }, [e.camara, e.raton]);
 
   const botones = [
     { icono: "camara", texto: "Cámara", si: encendida, no: e.camara === "abriendo" || e.camara === "desconectada", hacer: () => mandar({ camara: !encendida }) },
     { icono: "raton", texto: "Mover ratón", si: !!e.raton, no: !encendida, hacer: () => mandar({ raton: !e.raton }) },
     ...(cuantos === 5 ? [{ icono: "musica", texto: "Spotify", no: e.camara === "desconectada", hacer: () => pedir("abrir") }] : []),
     { icono: "ajustes", texto: "Ajustes", hacer: () => abrir("ajustes") },
-    { icono: "cerrar", texto: seguro ? "¿Cerrar?" : "Cerrar", si: !!seguro, hacer: cerrar },
+    { icono: "ocultar", texto: "Ocultar", hacer: ventana.ocultar },
   ];
   const cerrarAjustes = useCallback(() => abrir("botones"), []);
+  const ajustar = useCallback((ajustes) => mandar({ ajustes }), []);
+  const salir = useCallback(() => mandar({ cerrar: true }), []);
 
   const tono = vista.tono ?? "var(--texto2)";
   const dibujo = (
@@ -309,14 +330,22 @@ function Isla() {
         <div className={`dentro ${mini ? "mini-isla" : ""}`} ref={dentro} style={{ "--musica": musica.color ?? "#d6d6d6" }}>
           {mini ? (
             <motion.div key="mini" className="fila" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: quieto ? 0 : 0.08 }}>
-              {encendida && <Recuadro e={e} foto={foto} modo={gustos.vista} mini />}
+              <AnimatePresence initial={false}>
+                {conRecuadro && <Hueco key="recuadro" ancho={72} quieto={quieto}><Recuadro e={e} foto={foto} modo={gustos.vista} mini /></Hueco>}
+              </AnimatePresence>
               {(encendida || !musica.hay || vista !== ESTADOS.apagada) && <div className="senal">{dibujo}</div>}
-              {((URGE.has(e.aviso?.codigo) && vista.titulo !== NORMAL.titulo) || vista === ESTADOS.error) && <b className="urge">{vista.titulo}</b>}
+              <AnimatePresence mode="popLayout" initial={false}>
+                {((URGE.has(e.aviso?.codigo) && vista.titulo !== NORMAL.titulo && !sabido) || vista === ESTADOS.error) && (
+                  <motion.b key={vista.titulo} className="urge" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, filter: quieto ? "none" : "blur(4px)" }} transition={{ duration: 0.16 }}>{vista.titulo}</motion.b>
+                )}
+              </AnimatePresence>
               {musica.hay && <><Caratula m={musica} tam={20} /><Ondas suena={musica.suena} /></>}
             </motion.div>
           ) : <motion.div key="entera" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2, delay: quieto ? 0 : 0.05 }}>
           {(encendida || !musica.hay || vista !== ESTADOS.apagada) && <div className="fila">
-            {encendida && <Recuadro e={e} foto={foto} modo={gustos.vista} grande={gustos.grande} />}
+            <AnimatePresence initial={false}>
+              {conRecuadro && <Hueco key="recuadro" ancho={gustos.grande ? 224 : 128} quieto={quieto}><Recuadro e={e} foto={foto} modo={gustos.vista} grande={gustos.grande} /></Hueco>}
+            </AnimatePresence>
             <div className="senal">{dibujo}</div>
             <div className={`texto ${encendida ? "fijo" : ""}`} role="status">
               <AnimatePresence mode="popLayout" initial={false}>
@@ -356,7 +385,7 @@ function Isla() {
             initial={{ opacity: 0, y: quieto ? 0 : -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.24, delay: quieto ? 0 : 0.16, ease: SALIDA }}>
             <div className="dentro-panel" ref={dentroPanel}>
-              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} />
+              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} />
             </div>
           </motion.section>
         )}

@@ -102,11 +102,18 @@ class Ordenes(unittest.TestCase):
     def test_derecho_y_rueda(self):
         for dedo, boton in (("corazon", "derecho"), ("anular", "rueda")):
             c = Control()
-            _, t = pasar(c, mano(("indice",)), 0, 0.5)
+            _, t = pasar(c, mano(("indice",), pulgar=True), 0, 0.5)
             a, t = pasar(c, mano(("indice",), pinza=dedo), t, 0.17)
             self.assertEqual(sin_mover(a), [])  # de pasada no cuenta
             b, _ = pasar(c, mano(("indice",), pinza=dedo), t, 0.5)
             self.assertEqual(sin_mover(b), [("clic", boton)])
+
+    def test_el_corazon_descansando_junto_al_pulgar_no_es_clic(self):
+        """Al apuntar van los dos doblados: se acercan un poco sin querer."""
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        a, _ = pasar(c, mano(("indice",), pinza="corazon"), t, 0.6)
+        self.assertEqual(sin_mover(a), [])
 
     def test_del_indice_al_scroll_rozando_el_pulgar_no_hace_clic(self):
         dos = ("indice", "corazon")
@@ -637,6 +644,28 @@ class DatosReales(unittest.TestCase):
         a, t = pasar(c, suelta, t, 0.1)
         b, t = pasar(c, mano(("indice",)), t, 0.3)
         self.assertEqual(sin_mover(a + b), [("clic", "izquierdo")])
+
+    def test_scroll_como_el_movil_va_al_reves(self):
+        girado = {}
+        for movil in (False, True):
+            c = Control(como_el_movil=movil)
+            _, t = pasar(c, dedos(40), 0, 0.8)
+            a, _ = pasar(c, dedos(90), t, 0.8)
+            girado[movil] = sum(o[1] for o in a if o[0] == "girar")
+        self.assertLess(girado[False], -1)
+        self.assertAlmostEqual(girado[True], -girado[False])
+
+    def test_soltar_aunque_el_pulgar_se_quede_cerca(self):
+        """Medidas de una grabación real: pinza a 0,23 y, al soltar, el pulgar descansa a 0,41."""
+        def junta(distancia):
+            m = mano(pinza="indice")
+            return {**m, "pinzas": {"indice": distancia, "corazon": 0.8, "anular": 0.95, "menique": 1.1}}
+
+        c = Control()
+        _, t = pasar(c, mano(("indice",)), 0, 0.5)
+        a, t = pasar(c, junta(0.23), t, 1.5)
+        b, t = pasar(c, junta(0.41), t, 0.15)
+        self.assertEqual((sin_mover(a), sin_mover(b)), ([("pulsar", "izquierdo")], [("soltar", "izquierdo")]))
 
     def test_la_profundidad_inventada_no_impide_el_clic(self):
         """Con los dedos cerrados, la cámara pone el índice por delante del pulgar."""

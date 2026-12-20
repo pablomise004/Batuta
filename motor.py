@@ -148,7 +148,7 @@ class Motor(threading.Thread):
         self._salir = False
         self._raton = Raton()
         self._puntero = Puntero(self._raton)
-        self._control = Control()
+        self._control = Control(como_el_movil=True)
         self._turno = Turno()
         self._aviso = Aviso(self._raton)
         self._con_avisos = True
@@ -169,7 +169,9 @@ class Motor(threading.Thread):
         self._raton_activo = bool(si) and self._encendida.is_set()
         self._control.pausado = False
 
-    def ajustar(self, sensibilidad=None, suavidad=None, rapida=None, arrastre=None, avisos=None, scroll=None, firmeza=None):
+    def ajustar(self, sensibilidad=None, suavidad=None, rapida=None, arrastre=None, avisos=None, scroll=None, firmeza=None, movil=None):
+        if movil is not None:
+            self._control.como_el_movil = bool(movil)
         if scroll is not None:
             self._control.sensibilidad_scroll = min(max(float(scroll), 0.2), 3.0)
         if firmeza is not None:
@@ -196,6 +198,7 @@ class Motor(threading.Thread):
             "avisos": self._con_avisos,
             "scroll": self._control.sensibilidad_scroll,
             "firmeza": self._control.firmeza,
+            "movil": self._control.como_el_movil,
         }
 
     def guardar_reciente(self, carpeta):

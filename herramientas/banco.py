@@ -64,6 +64,8 @@ def posturas(r):
     return {
         "apuntar": postura(apuntar, descansa),
         "clic": postura(pinza_clic, 0),
+        # Al soltar, el pulgar se suele quedar cerca: en una grabación real, a 0,41 del índice
+        "entreabierta": postura(mezcla(pinza_clic, apuntar, 0.4), 0.41),
         "abierta": postura(v(RECTO), (-0.75, 0.90, 0.15)),
         "derecho": postura(derecho, 1),
         "rueda": postura(rueda, 2),
@@ -110,6 +112,8 @@ def mano(a, b, k):
     d = puntas(mezcla(a[0], b[0], k))
 
     def meta(p):
+        if isinstance(p[1], float):
+            return d[0][3] + (-p[1], -0.05, 0.07)
         return d[p[1]][3] + (-0.02, -0.03, 0.07) if isinstance(p[1], (int, np.integer)) else np.array(p[1], float)
 
     return np.concatenate([[(0, 0, 0)], poner_pulgar(mezcla(meta(a), meta(b), k)), d.reshape(-1, 3)])
@@ -182,6 +186,7 @@ GUIONES = {
     "clic": [A, ("clic", 0.16, 0.12, 0, 0), ("apuntar", 0.16, 0.8, 0, 0)],
     "doble": [A, ("clic", 0.13, 0.08, 0, 0), ("apuntar", 0.13, 0.10, 0, 0), ("clic", 0.13, 0.08, 0, 0), ("apuntar", 0.16, 0.8, 0, 0)],
     "arrastrar": [A, ("clic", 0.18, 1.0, 0, 0), ("clic", 0.5, 0.3, 0.12, 0), ("apuntar", 0.18, 0.6, 0.12, 0)],
+    "soltar": [A, ("clic", 0.18, 1.0, 0, 0), ("clic", 0.5, 0.3, 0.12, 0), ("entreabierta", 0.15, 0.2, 0.12, 0), ("entreabierta", 0.1, 0.6, 0.12, 0)],
     "derecho": [("abierta", 0.25, 0.35, 0, 0), ("derecho", 0.20, 0.30, 0, 0), ("abierta", 0.20, 0.3, 0, 0)],
     "rueda": [("abierta", 0.25, 0.35, 0, 0), ("rueda", 0.22, 0.35, 0, 0), ("abierta", 0.20, 0.3, 0, 0)],
     "scroll": [("dos", 0.25, 0.4, 0, 0), ("dos", 0.35, 0.5, 0, 0.09), ("dos", 0.5, 0.5, 0, -0.09), ("dos", 0.3, 0.3, 0, 0)],
@@ -232,7 +237,7 @@ def juzgar(nombre, tramos, pausas):
     esperado = {
         "clic": ([iz],), "doble": ([iz, iz], [iz, ("doble", "izquierdo")]), "derecho": ([("clic", "derecho")],),
         "rueda": ([("clic", "rueda")],), "arrastrar": ([("pulsar", "izquierdo"), ("soltar", "izquierdo")],),
-    }.get(nombre, ([],))
+    }.get("arrastrar" if nombre == "soltar" else nombre, ([],))
     if b not in esperado:
         return "no hace nada" if not b else "+".join({"izquierdo": "izq", "derecho": "der", "rueda": "rueda"}[o[1]] + ("" if o[0] == "clic" else f"({o[0]})") for o in b)
     if nombre == "scroll":
@@ -240,6 +245,8 @@ def juzgar(nombre, tramos, pausas):
             return "no baja"
         if lineas(tramos[2]) < 1:
             return "no sube"
+    if nombre == "soltar" and ("soltar", "izquierdo") not in tramos[3]:
+        return "tarda en soltar"
     if nombre in ("mover", "arrastrar"):
         x = sum(o[1] for o in tramos[1 if nombre == "mover" else 2] if o[0] == "mover")
         if x < 80:

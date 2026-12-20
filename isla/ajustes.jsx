@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Opciones } from "./liquido.jsx";
 
 // ── Lo que eliges en la isla se guarda en su ventana ──
@@ -70,9 +70,22 @@ const VISTAS = [
 ];
 const ISLAS = [{ id: "mini", texto: "Minimizada" }, { id: "entera", texto: "Entera" }];
 const MUSICAS = [{ id: "spotify", texto: "Spotify" }, { id: "todo", texto: "Todo" }, { id: "nada", texto: "No" }];
+const SENTIDOS = [{ id: true, texto: "Como el móvil" }, { id: false, texto: "Como la rueda" }];
+const SI_O_NO = [{ id: true, texto: "Sí" }, { id: false, texto: "No" }];
 const TAMANOS = [{ id: "chico", texto: "Pequeño" }, { id: "grande", texto: "Grande" }];
 
-export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla }) {
+export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, ajustar, arranque, arrancar }) {
+  // Salir pide un segundo clic, para no cerrarla sin querer
+  const [seguro, preguntar] = useState(0);
+  useEffect(() => {
+    if (!seguro) return;
+    const espera = setTimeout(() => preguntar(0), 3000);
+    return () => clearTimeout(espera);
+  }, [seguro]);
+  const pedirSalir = () => {
+    if (!seguro) preguntar(performance.now());
+    else if (performance.now() - seguro > 450) salir(); // un doble clic no vale
+  };
   const alternar = (d) => cambiar(({ datos }) => ({ datos: datos.includes(d) ? datos.filter((x) => x !== d) : [...datos, d] }));
   return (
     <>
@@ -93,9 +106,14 @@ export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibuj
           <button key={d} aria-pressed={gustos.datos.includes(d)} onClick={() => alternar(d)}><i />{nombre}</button>
         ))}
       </div>
+      <div className="linea ancha"><h3>Scroll</h3><Opciones nombre="Hacia dónde va el scroll" opciones={SENTIDOS} valor={movil} alElegir={(si) => ajustar({ movil: si })} /></div>
+      {arranque !== null && (
+        <div className="linea"><h3>Arrancar con Windows</h3><Opciones nombre="Arrancar con Windows" opciones={SI_O_NO} valor={arranque} alElegir={arrancar} /></div>
+      )}
       <div className="mas">
         <button onClick={porDentro}><Dibujo de="ojo" />Por dentro</button>
         {pantallas > 1 && <button onClick={otraPantalla}><Dibujo de="pantallas" />Otra pantalla</button>}
+        <button onClick={pedirSalir} className={seguro ? "seguro" : ""}><Dibujo de="salir" />{seguro ? "¿Salir?" : "Salir"}</button>
       </div>
     </>
   );

@@ -22,7 +22,7 @@ const GESTOS = {
   pinza_corazon: ["Clic derecho", "Pulgar y corazón juntos."],
   pinza_anular: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
   pinza_menique: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
-  dos: ["Scroll", "Sube o baja los dedos o la mano. Cuanto más, más rápido. Vuelve al centro para parar."],
+  dos: ["Scroll", "La página sigue a tus dedos, como en el móvil. Cuanto más los muevas, más rápido. Vuelve al centro para parar."],
   palma: ["Mano abierta", "El cursor espera. Vuelve al centro y sigue apuntando."],
   puno: ["Puño", "Mantenlo un momento para pausarlo todo."],
   pulgar: ["Pulgar arriba", "Servirá para confirmar; de momento solo lo reconozco."],

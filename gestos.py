@@ -255,6 +255,7 @@ class Control:
     MOVER_LA_MANO = 0.035  # …salvo que la mano se desplace esto (en altos de imagen)
     CERRANDO = 0.12  # en palmas, lo que se acerca el pulgar en 0,2 s cuando vas a pinchar
     CASI_DURA = 0.12  # si deja de acercarse este rato, es que no ibas a pinchar
+    SEPARAR = 0.12  # arrastrando, lo que hay que separar los dedos para soltar
     CLIC_MINIMO = 0.06  # una pinza más corta que esto es ruido
     # Derecho y rueda: hay que mantener la pinza, para no hacerlos al pasar
     ESPERA_CLARA = 0.08  # con la mano abierta y sin duda de qué dedo es
@@ -272,6 +273,7 @@ class Control:
 
     sensibilidad: float = 1.0
     sensibilidad_scroll: float = 1.0
+    como_el_movil: bool = False  # la página sigue a los dedos: al subirlos, avanza hacia abajo
     firmeza: float = 0.6  # 0 = basta con acercar los dedos, 1 = hay que apretarlos
     espera_arrastre: float = 0.8  # segundos de pinza mantenida antes de poder arrastrar
     # Píxeles que le quedan al cursor por cada lado. Lo pone el motor en cada fotograma.
@@ -561,7 +563,8 @@ class Control:
         # Una pinza es un movimiento: el pulgar descansando junto a un dedo no cuenta
         recientes = [(cuando, d[dedo]) for cuando, d in self._distancias if t - cuando < self.CIERRE]
         separados = max(distancia for _, distancia in recientes)
-        if separados < self.pinza_entra + 0.12:
+        # Al apuntar, el corazón doblado suele descansar junto al pulgar: con la mano cerrada se pide más
+        if separados < self.pinza_entra + (0.12 if dedo == "indice" or mano_abierta(mano, dedo) else 0.28):
             return []
         empezo = max(cuando for cuando, distancia in recientes if distancia > separados * 0.85)
         self._cuenta = self._cuenta + 1 if dedo == self._dedo_cuenta else 1
@@ -614,15 +617,15 @@ class Control:
             self._distancias.clear()
             return []
         self._minimo = min(self._minimo, mano["pinzas"][dedo])
+        if self.armado:
+            return self._seguir_arrastre(mano, t)
         sale = max(self.pinza_sale, self._minimo + 0.17)
-        if self.armado:  # para no dejar caer lo que llevas cuando un dedo tapa a otro
-            sale += 0.12
         # Con los dedos tapados la medida salta. Cuanto más claro es que se han separado, menos se espera
         distancia = mano["pinzas"][dedo]
         self._sueltos = self._sueltos + (2 if distancia >= sale + 0.10 else 1) if distancia >= sale else 0
         if self._sueltos < 4 and distancia < sale + 0.25:
             if dedo == "indice":
-                if not self.armado and duracion >= self.espera_arrastre:
+                if duracion >= self.espera_arrastre:
                     # El botón no se pulsa hasta aquí: un clic normal nunca puede seleccionar nada
                     self.armado, self._ancla = True, mano["nudillo"]
                     return [("pulsar", "izquierdo")]
@@ -634,13 +637,8 @@ class Control:
                     return [("clic", BOTONES[dedo])]
             return []
 
-        armado, doble = self.armado, self.doble
-        self.pinza = None
-        self.armado = self.arrastrando = self.doble = self.hecho = False
-        self._t_soltar, self._ancla = t, mano["nudillo"]
-        if armado:
-            self._t_clic = -10.0
-            return [("soltar", "izquierdo")]
+        doble = self.doble
+        self._cerrar_pinza(mano, t)
         if dedo != "indice" or duracion < self.CLIC_MINIMO:
             return []
         if not doble:
@@ -651,6 +649,29 @@ class Control:
         rapido = t - self._t_clic < self.DOBLE_CLIC_WINDOWS
         self._t_clic = -10.0  # el siguiente será un clic nuevo
         return [("clic" if rapido else "doble", "izquierdo")]
+
+    def _cerrar_pinza(self, mano, t):
+        self.pinza = None
+        self.armado = self.arrastrando = self.doble = self.hecho = False
+        self._t_soltar, self._ancla = t, mano["nudillo"]
+
+    def _seguir_arrastre(self, mano, t):
+        """Suelta cuando los dedos se separan de como los llevabas, no al pasar de una distancia fija.
+
+        Tras soltar, el pulgar suele quedarse muy cerca del índice. Pero si lo que pasa es que un dedo
+        tapa a otro, la medida también salta: entonces otro dedo parece de pronto más cerca, y se espera más.
+        """
+        distancia = mano["pinzas"]["indice"]
+        agarre = sorted(d["indice"] for cuando, d in self._distancias if 0.15 < t - cuando < 0.9 and d["indice"] < 2)
+        llevaba = min(agarre[len(agarre) // 2] if agarre else self._minimo, self.pinza_entra + 0.07)
+        separa = distancia - llevaba
+        tapado = min(mano["pinzas"][d] for d in BOTONES if d != "indice") < distancia
+        self._sueltos = self._sueltos + (1 if tapado else 4) if separa > self.SEPARAR else 0
+        if self._sueltos < 8 and separa < 0.45:
+            return []
+        self._cerrar_pinza(mano, t)
+        self._t_clic = -10.0
+        return [("soltar", "izquierdo")]
 
     @staticmethod
     def _sin_duda(mano, dedo):
@@ -732,7 +753,7 @@ class Control:
     DERIVA = 2.5  # segundos: parado, el centro se va acercando a la mano, que siempre se cae un poco
 
     def _actualizar_scroll(self, mano, t, dt):
-        """Una palanca: donde pones los dedos es el centro. Por encima sube y por debajo baja.
+        """Una palanca: donde pones los dedos es el centro. Por encima sube y por debajo baja, o al revés.
 
         Cuanto más lejos, más rápido. Al volver hacia el centro se para en el acto, y si pasas de
         largo va en el otro sentido. Da igual mover solo los dedos o la mano entera.
@@ -782,7 +803,8 @@ class Control:
                 self._volviendo, self._tope, self._quietos = True, y, (y, t)
         self.palanca = d / self.LEJOS_DEL_CENTRO
         fuerza = 0.0 if self._volviendo else max(abs(d) - self.ZONA_MUERTA, 0) ** 1.5 * 70 * self.sensibilidad_scroll
-        self.velocidad_scroll = math.copysign(min(fuerza, self.SCROLL_MAXIMO), d) if fuerza else 0.0
+        sentido = -d if self.como_el_movil else d
+        self.velocidad_scroll = math.copysign(min(fuerza, self.SCROLL_MAXIMO), sentido) if fuerza else 0.0
         return [("girar", self.velocidad_scroll * dt)] if self.velocidad_scroll else []
 
 

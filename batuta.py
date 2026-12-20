@@ -154,7 +154,7 @@ async def canal(peticion):
 def cambiar_ajustes(motor, nuevos):
     valores = {
         k: nuevos[k]
-        for k in ("sensibilidad", "suavidad", "rapida", "arrastre", "avisos", "scroll", "firmeza")
+        for k in ("sensibilidad", "suavidad", "rapida", "arrastre", "avisos", "scroll", "firmeza", "movil")
         if isinstance(nuevos.get(k), (int, float)) and math.isfinite(nuevos[k])
     }
     AJUSTES.write_text(json.dumps(motor.ajustar(**valores)), encoding="utf-8")

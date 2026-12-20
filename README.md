@@ -19,7 +19,7 @@ El ratón no se mueve hasta que actives **Mover mi ratón**. **F8** lo para desd
 | Juntarlos, esperar 0,8 s y mover la mano | Arrastrar |
 | Mano abierta y juntar pulgar y corazón un instante | Clic derecho |
 | Mano abierta y juntar el pulgar con el anular o el meñique un instante | Clic de la rueda |
-| Índice y corazón estirados | Scroll, como una palanca: subir o bajar los dedos, o la mano entera. Cuanto más lejos, más rápido; al volver hacia el centro, para |
+| Índice y corazón estirados | Scroll, como una palanca: mueve los dedos, o la mano entera, y la página los sigue, como en el móvil (se puede invertir en **Ajustes**). Cuanto más lejos, más rápido; al volver hacia el centro, para |
 | Mano abierta | El cursor espera mientras recolocas la mano |
 | Puño mantenido 0,7 s | Pausa: se apaga todo. Repetirlo para seguir |
 
@@ -33,7 +33,7 @@ caiga lo que llevas) y sigue donde estaba. Ese rato no cuenta para nada que haya
 
 **Cuando no la usas, la isla se minimiza**: se queda colgando del borde de arriba, con lo justo: tu
 mano como la tengas elegida en **Ajustes**, qué estás haciendo y la carátula de lo que suena. Los avisos importantes salen también
-así. Al acercar el cursor se suelta del borde y se abre; al cambiar de canción asoma tres segundos, salvo que
+así, y a los cuatro segundos se quedan en su símbolo. Al acercar el cursor se suelta del borde y se abre; al cambiar de canción asoma tres segundos, salvo que
 estés manejando el ratón con la mano. En **Ajustes** puedes dejarla siempre entera.
 
 **La música.** Carátula, por dónde va, pausa, anterior y siguiente, orden aleatorio, repetir y el volumen de Spotify (no el
@@ -44,10 +44,16 @@ del navegador) o nada. Si Spotify está cerrado, sale un botón para abrirlo.
 **La isla** enseña tu mano dentro de la cámara: los bordes del recuadro son el final de la cámara, y
 cuando queda poca dice cuánta. Al lado cuenta qué está entendiendo y, si se para, por qué.
 Está siempre encima y no se mueve de su pantalla. Los clics la atraviesan salvo en ella misma. Al acercar el
-cursor gotean cuatro botones: **Cámara**, **Mover ratón**, **Ajustes** y **Cerrar**, que pide un segundo clic. Junto al cursor
+cursor gotean cuatro botones: **Cámara**, **Mover ratón**, **Ajustes** y **Ocultar**. Junto al cursor
 solo salen los avisos de los botones del ratón.
 
-En **Ajustes** eliges qué se ve en el recuadro (la cámara, atenuada, los dedos de colores, la mano en 3D o un punto), su
+**En segundo plano.** Batuta tiene su icono junto al reloj. **Ocultar** quita la isla de en medio, pero las manos y lo
+demás siguen funcionando; un clic en el icono la trae de vuelta. Con el botón derecho: cámara, ratón, **Arrancar con
+Windows** y **Salir**, que también están en **Ajustes**. Al arrancar con Windows, la cámara empieza apagada.
+
+Sin ninguna mano a la vista, el recuadro se esconde y la isla encoge.
+
+En **Ajustes** eliges hacia dónde va el scroll (como el móvil o como la rueda del ratón), qué se ve en el recuadro (la cámara, atenuada, los dedos de colores, la mano en 3D o un punto), su
 tamaño y qué datos quieres ver en directo. Ahí están también **Por dentro** y
 **Otra pantalla**. Los ajustes se quedan abiertos hasta que los cierras.
 
@@ -188,5 +194,8 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
   pinza se anula. Si un dedo asoma dentro del puño, sigue siendo un puño.
 - **Antes y después, en el banco** (manos que no se usaron para ajustar): clic 91 → 100 %, doble 82 → 99, rueda 87 → 96, pausa
   86 → 100, scroll 0 → 97. El derecho se queda en 95: falla al salirse un dedo de la imagen. Es una simulación, no una mano real.
+- **Soltar al arrastrar.** En una grabación real el pulgar descansa a 0,41 del índice, así que exigir más separación para
+  no soltar por error hacía que no soltara nunca. Se mira cuánto se separan los dedos de como iban. Con los dedos poco
+  separados, en el banco (`soltar`), de 67 a 96 %.
 - MediaPipe 1.5 no anuncia soporte para Python 3.15: se usa el 3.13.
 - Windows no deja controlar ventanas abiertas como administrador.
