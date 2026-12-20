@@ -1666,5 +1666,17 @@ class DesdeElMovil(unittest.TestCase):
             self.assertEqual(movil.leer_servidor(texto), es, texto)
 
 
+
+class AjustesSinCamara(unittest.TestCase):
+    def test_se_ven_aunque_la_camara_este_apagada(self):
+        import motor
+
+        contado = []
+        m = motor.Motor(lambda estado, *_: contado.append(estado))
+        m.ajustar(mano="izquierda")
+        self.assertEqual((contado[-1]["ajustes"]["mano"], contado[-1]["camara"]), ("izquierda", "apagada"))
+        m.ajustar(scroll=2.0, movil=False)
+        self.assertEqual((contado[-1]["ajustes"]["scroll"], contado[-1]["ajustes"]["movil"]), (2.0, False))
+
 if __name__ == "__main__":
     unittest.main()

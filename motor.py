@@ -207,6 +207,7 @@ class Motor(threading.Thread):
         self._indice, self._fotos = camara, fotos
         self.grabadora = grabadora
         self._encendida = threading.Event()
+        self._ultimo = {"camara": "apagada", "raton": False}  # lo último contado, sin la imagen
         self._raton_activo = False
         # Buscar una sola mano tarda la mitad, así que la otra solo se busca cuando la que manda
         # no está haciendo nada o se ha perdido
@@ -266,6 +267,8 @@ class Motor(threading.Thread):
             self._control.sensibilidad = min(max(float(sensibilidad), 0.3), 3.0)
         if suavidad is not None:
             self._puntero.suavidad = min(max(float(suavidad), 0.0), 1.0)
+        if not self._encendida.is_set():
+            self._publicar(self._ultimo)  # con la cámara apagada no llega otra foto que lo cuente
         return self.ajustes
 
     @property
@@ -323,6 +326,7 @@ class Motor(threading.Thread):
                 self._puntero.soltar_todo()
 
     def _publicar(self, estado, jpg=b"", mini=b""):
+        self._ultimo = estado
         grabacion = {"grabacion": self.grabadora.estado} if self.grabadora and self.visores else {}
         self._al_publicar({"ajustes": self.ajustes, **grabacion, **estado}, jpg, mini)
 
