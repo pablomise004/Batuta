@@ -95,7 +95,11 @@
           </div>
         </div>
         <ol id="voz-ultimas" aria-label="Últimas órdenes"></ol>
-        <p id="voz-quedan" class="nota"></p>
+        <div id="voz-quedan" hidden>
+          <h4>Consultas de Groq que quedan</h4>
+          <ul id="voz-cupo" class="filas"></ul>
+          <p class="nota">Lo que dijo Groq la última vez. Cada orden gasta una de oírte y otra de contestar.</p>
+        </div>
         <div class="botones">
           <button id="voz-cambiar" class="boton suave">Cambiar la clave</button>
           <button id="voz-quitar" class="boton suave">Quitar la clave</button>

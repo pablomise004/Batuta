@@ -143,7 +143,12 @@ body.pausado #lienzo { filter: grayscale(1) brightness(0.55); }
 #voz-caja { flex: 1 1 220px; min-width: 0; padding: 8px 12px; border: 0; border-radius: 8px; background: #101010; color: var(--texto); font: inherit; }
 #voz-caja::placeholder { color: #8a8a8a; }
 #voz-clave-texto { margin-top: 6px; color: var(--acento); }
-#voz-clave-texto:empty, #voz-ultimas:empty, #voz-quedan:empty { display: none; }
+#voz-clave-texto:empty, #voz-ultimas:empty { display: none; }
+#voz-quedan { margin-top: 14px; }
+#voz-quedan h4 { margin-bottom: 8px; font-size: 13px; font-weight: 500; color: var(--texto2); }
+#voz-cupo { --color: var(--indice); list-style: none; }
+#voz-cupo .fila { grid-template-columns: 72px 1fr 178px; }
+#voz-cupo .valor { white-space: nowrap; }
 #voz .barra { align-items: center; }
 #voz .grupo { background: var(--panel2); }
 #voz .botones { margin-top: 12px; }

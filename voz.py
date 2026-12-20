@@ -16,7 +16,8 @@ import numpy as np
 
 import cifrado
 import ordenes
-from cerebro import Cerebro, Fallo
+from cerebro import OYEN, PIENSAN, Cerebro, Fallo
+from consultas import Consultas
 from oido import MUESTRAS, Oido
 
 SEGURO = 0.5  # de 0 a 1: lo claro que tiene que oír que le llaman
@@ -96,7 +97,7 @@ class Voz:
         self._volumen = volumen
         self._fichero, self._fichero_clave = datos / "voz.json", datos / "claves.dat"
         self._crear_oido = oido
-        self._cerebro = cerebro or Cerebro()
+        self._cerebro = cerebro or Cerebro(Consultas(datos / "consultas.json"))
         self._cerebro.clave = cifrado.leer(self._fichero_clave)
         self._ordenes = ordenes.Ordenes(motor, musica, self)
         self._sonido_hilo = ThreadPoolExecutor(1, "volumen")  # Windows quiere el volumen siempre desde el mismo hilo
@@ -130,7 +131,12 @@ class Voz:
             que = {"que": "apagada"}
         elif self._fallo:
             que = {"que": self._fallo}
-        return {**que, "clave": bool(self._cerebro.clave), "gustos": self.gustos, "cupo": self._cerebro.quedan, "ultimas": list(self.ultimas)}
+        return {**que, "clave": bool(self._cerebro.clave), "gustos": self.gustos, "cupo": self._cupo(), "ultimas": list(self.ultimas)}
+
+    def _cupo(self):
+        """[{para, modelo, quedan, de, llenas_en, espera}] de los modelos que ya se han usado, en el orden en que se usan."""
+        quedan = self._cerebro.consultas.ahora()
+        return [{"para": para, "modelo": m, **quedan[m]} for para, modelos in (("oír", OYEN), ("contestar", PIENSAN)) for m in modelos if m in quedan]
 
     def _poner(self, que, **datos):
         self._ahora = {"que": que, **datos}
@@ -161,6 +167,8 @@ class Voz:
                 return "Groq dice que esa clave no vale."
         except Fallo as fallo:
             return str(fallo)
+        if clave != cifrado.leer(self._fichero_clave):
+            self._cerebro.consultas.olvidar()
         cifrado.guardar(self._fichero_clave, clave)
         self.elegir({"si": True})
         return None
@@ -168,6 +176,7 @@ class Voz:
     def quitar_clave(self):
         cifrado.borrar(self._fichero_clave)
         self._cerebro.clave = None
+        self._cerebro.consultas.olvidar()
         self.elegir({"si": False})
 
     def empezar(self):

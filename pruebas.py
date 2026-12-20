@@ -15,6 +15,7 @@ import numpy as np
 import cifrado
 import ordenes
 from aviso import explicar
+from consultas import Consultas, dentro_de, segundos
 from cara import Cara
 from volumen import Volumen
 from gestos import ESTIRADO, Control, Turno, _postura, analizar
@@ -1190,6 +1191,49 @@ class OrdenesHabladas(unittest.TestCase):
             self.assertEqual(ordenes.mas_parecido(dice, lista), es)
 
 
+class ConsultasDeGroq(unittest.TestCase):
+    @staticmethod
+    def dice(quedan, vuelve="2h30m", **mas):
+        return {"x-ratelimit-remaining-requests": str(quedan), "x-ratelimit-limit-requests": "100", "x-ratelimit-reset-requests": vuelve, **mas}
+
+    def test_entiende_los_tiempos(self):
+        for texto, es in (("2m59.56s", 179.56), ("7.66s", 7.66), ("1h2m3s", 3723), ("120ms", 0.12), ("2", 2), ("", None), (None, None), ("pronto", None)):
+            self.assertEqual(segundos(texto), es, texto)
+        self.assertEqual([dentro_de(s) for s in (20, 60, 600, 7300)], ["menos de un minuto", "1 minuto", "10 minutos", "2 horas"])
+
+    def test_se_acuerda_al_volver_a_abrir(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "consultas.json"
+            Consultas(f).apuntar("a", 200, self.dice(97))
+            visto = Consultas(f).ahora()["a"]
+            self.assertEqual((visto["quedan"], visto["de"]), (97, 100))
+            self.assertAlmostEqual(visto["llenas_en"], 9000, delta=2)
+            f.write_text("[roto")
+            self.assertEqual(Consultas(f).ahora(), {})
+
+    def test_pasada_la_hora_vuelven_a_estar_todas(self):
+        c = Consultas()
+        c.apuntar("a", 200, self.dice(3))
+        self.assertEqual(c.ahora()["a"]["quedan"], 3)
+        with patch("consultas.time.time", return_value=c.modelos["a"]["llenas"] + 1):
+            self.assertEqual(c.ahora()["a"]["quedan"], 100)
+
+    def test_sin_consultas_no_lo_intenta_hasta_que_vuelvan(self):
+        c = Consultas()
+        c.apuntar("a", 429, self.dice(0, **{"retry-after": "300"}))
+        self.assertFalse(c.puede("a"))
+        self.assertTrue(c.puede("b"))
+        self.assertAlmostEqual(c.vuelven(["a"]), 300, delta=2)
+        with patch("consultas.time.time", return_value=c.modelos["a"]["espera"] + 1):
+            self.assertTrue(c.puede("a"))
+
+    def test_un_error_sin_cuentas_no_borra_lo_que_se_sabia(self):
+        c = Consultas()
+        c.apuntar("a", 200, self.dice(50))
+        c.apuntar("a", 500, {})
+        self.assertEqual(c.ahora()["a"]["quedan"], 50)
+
+
 class Hablar(unittest.TestCase):
     def test_sabe_si_le_llaman(self):
         for texto, queda in (
@@ -1226,7 +1270,7 @@ class Hablar(unittest.TestCase):
             cerrar = start
 
         class Cerebro:
-            clave, quedan, dice = None, {}, ""
+            clave, consultas, dice = None, Consultas(), ""
 
             async def oir(self, _):
                 return self.dice

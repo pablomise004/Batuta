@@ -55,7 +55,8 @@ Groq», o el botón **Hablar** de la isla. Hace falta una clave gratuita de [Gro
 - No puede borrar, comprar, enviar mensajes ni ejecutar comandos: la IA solo elige de una lista cerrada (`ordenes.py`).
 - **Qué sale del ordenador:** mientras no le llamas, nada. Después, esa frase va a Groq, y lo que contesta en alto, a
   Microsoft, que lo lee con sus voces de Edge. Es una vía no oficial: si un día falla, la respuesta se queda escrita.
-- El plan gratuito de Groq tiene un límite de consultas al día por modelo. Si se acaba el de uno, sigue otro.
+- El plan gratuito de Groq tiene un límite de consultas al día por modelo. Si se acaba el de uno, sigue otro. En **Por dentro**
+  se ve cuántas quedan y cuándo vuelven a estar todas; también se lo puedes preguntar hablando.
 
 **La isla** enseña tu mano dentro de la cámara: los bordes del recuadro son el final de la cámara, y
 cuando queda poca dice cuánta. Al lado cuenta qué está entendiendo y, si se para, por qué.
@@ -129,6 +130,7 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `voz.py`: la conversación: cuándo acaba la frase, si de verdad le has llamado, las preguntas y la cuenta atrás.
 - `oido.py`: el micrófono y `oido/oido.exe` (`oido.cs`), que espera «Oye Windows» con el reconocedor que trae Windows.
 - `cerebro.py`: Groq. Pasa la frase a texto y elige qué hacer.
+- `consultas.py`: cuántas consultas quedan, según las cabeceras de cada respuesta de Groq. Se guarda en `consultas.json`.
 - `ordenes.py`: la lista cerrada de lo que se puede hacer hablando, y lo que pide permiso.
 - `cifrado.py`: cifra la clave con tu usuario de Windows.
 - `raton.py`: mueve el ratón de Windows, en todos los monitores.

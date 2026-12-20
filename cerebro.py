@@ -9,6 +9,7 @@ from datetime import datetime
 import aiohttp
 
 import ordenes
+from consultas import Consultas, dentro_de
 
 DIRECCION = "https://api.groq.com/openai/v1"
 # Cada modelo tiene su propio límite al día: si se acaba el de uno, sigue el siguiente
@@ -47,7 +48,13 @@ class Fallo(Exception):
     """Algo que hay que contarle a quien lo usa, ya con sus palabras."""
 
 
-def instrucciones(ahora):
+def cuentas(quedan):
+    """Para que sepa contestar si le preguntan cuántas consultas quedan."""
+    partes = [f"{sum(d['quedan'] for m, d in quedan.items() if m in modelos)} para {que}" for modelos, que in ((OYEN, "oír"), (PIENSAN, "contestar")) if any(m in quedan for m in modelos)]
+    return f"A la cuenta de Groq le quedan hoy, como poco, {' y '.join(partes)}. Cada orden gasta una de cada." if partes else "Aún no sabes cuántas consultas de Groq quedan hoy."
+
+
+def instrucciones(ahora, quedan={}):
     hora = f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month - 1]} de {ahora.year}, {ahora:%H:%M}"
     lista = "\n".join(f"- {que}: {para}" for que, para in ordenes.QUE_HACE.items())
     return f"""Eres Batuta, el asistente de voz de un ordenador con Windows 11. Es {hora}.
@@ -63,6 +70,7 @@ Deja en "" o 0 los campos que no uses.
 - No preguntes si está seguro de apagar o cerrar: eso ya lo pregunta la aplicación.
 - Nunca digas que has hecho algo que no está en la lista. Si no se puede, dilo.
 - No tienes internet: para el tiempo, las noticias, precios o resultados, busca en Google con la acción buscar.
+- {cuentas(quedan)} Dilo solo si lo pregunta.
 - Si lo que llega no tiene sentido o no va contigo, di que no lo has entendido y no hagas nada."""
 
 
@@ -77,11 +85,11 @@ def en_wav(sonido):
 
 
 class Cerebro:
-    def __init__(self, direccion=DIRECCION):
+    def __init__(self, consultas=None, direccion=DIRECCION):
         self._direccion = direccion
         self._sesion = None
         self.clave = None
-        self.quedan = {}  # peticiones de hoy que quedan, por modelo
+        self.consultas = consultas or Consultas()
 
     async def _pedir(self, camino, **cuerpo):
         if self._sesion is None:
@@ -98,22 +106,18 @@ class Cerebro:
 
     async def _con_alguno(self, modelos, camino, cuerpo):
         """Prueba los modelos en orden, hasta que uno pueda."""
-        estado = 0
-        for modelo in modelos:
+        estado = 429
+        for modelo in filter(self.consultas.puede, modelos):
             estado, datos, cabeceras = await self._pedir(camino, **cuerpo(modelo))
-            quedan = cabeceras.get("x-ratelimit-remaining-requests", "")
-            if quedan.isdigit():
-                self.quedan[modelo] = int(quedan)
+            self.consultas.apuntar(modelo, estado, cabeceras)
             if estado == 200:
                 return datos
             if estado == 401:
                 raise Fallo("Groq no acepta tu clave. Cámbiala en Por dentro.")
-            if estado == 429 and not quedan.isdigit():
-                self.quedan[modelo] = 0
             motivo = datos.get("error") if isinstance(datos.get("error"), dict) else {}
             print(f"Groq, {modelo}: {estado} {str(motivo.get('message', ''))[:200]}", flush=True)  # va a registro.txt
         if estado == 429:
-            raise Fallo("Se han acabado las consultas de Groq por ahora.")
+            raise Fallo(f"Se han acabado las consultas de Groq. Vuelven en {dentro_de(self.consultas.vuelven(modelos))}.")
         raise Fallo("Groq no ha podido contestar. Prueba otra vez.")
 
     async def vale(self, clave):
@@ -143,7 +147,7 @@ class Cerebro:
 
     async def pensar(self, frase, antes=()):
         """`antes` son las últimas (frase, respuesta). Devuelve qué decir y la lista de acciones."""
-        mensajes = [{"role": "system", "content": instrucciones(datetime.now())}]
+        mensajes = [{"role": "system", "content": instrucciones(datetime.now(), self.consultas.ahora())}]
         for suya, mia in antes:
             mensajes += [{"role": "user", "content": suya}, {"role": "assistant", "content": mia}]
         mensajes.append({"role": "user", "content": frase})

@@ -27,10 +27,25 @@ function recibirVoz(v) {
   $("voz-alto").setAttribute("aria-checked", v.gustos.alto);
   for (const b of document.querySelectorAll("[data-voz]")) b.setAttribute("aria-checked", b.dataset.voz === v.gustos.voz);
   ponerClave(v.clave);
-  const quedan = (oye) => Object.entries(v.cupo).filter(([m]) => m.includes("whisper") === oye).map(([, n]) => n);
-  const oir = quedan(true), pensar = quedan(false);
-  $("voz-quedan").textContent = oir.length && pensar.length ? `A Groq le quedan ${oir.at(-1)} consultas para oírte y ${pensar.at(-1)} para contestar. Cada orden gasta una de cada.` : "";
+  $("voz-cupo").replaceChildren(...v.cupo.map(consultas));
+  $("voz-quedan").hidden = !v.cupo.length;
   $("voz-ultimas").replaceChildren(...v.ultimas.toReversed().map(paso));
+}
+
+const rato = (s) => (s >= 5400 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
+
+/** Las consultas que le quedan a un modelo de Groq, como una barra que se vacía. */
+function consultas({ para, modelo, quedan, de, llenas_en, espera }) {
+  const li = document.createElement("li");
+  li.className = quedan && !espera ? "fila si" : "fila";
+  const nombre = Object.assign(document.createElement("span"), { textContent: para === "oír" ? "Oírte" : "Contestar", title: modelo });
+  const pista = Object.assign(document.createElement("div"), { className: "pista" });
+  const relleno = Object.assign(document.createElement("div"), { className: "relleno" });
+  relleno.style.transform = `scaleX(${de ? quedan / de : 0})`;
+  pista.append(relleno);
+  const cuando = espera ? `, vuelve en ${rato(espera)}` : llenas_en ? `, todas en ${rato(llenas_en)}` : "";
+  li.append(nombre, pista, Object.assign(document.createElement("span"), { className: "valor", textContent: `${quedan} de ${de}${cuando}` }));
+  return li;
 }
 
 /** Una orden, paso a paso: lo que oyó, lo que hizo y lo que contestó. */

@@ -2,6 +2,7 @@
 __pycache__/
 ajustes.json
 voz.json
+consultas.json
 fallos/
 musica/musica.exe
 oido/oido.exe
