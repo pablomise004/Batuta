@@ -9,6 +9,7 @@ from ajustes_camara import _guid, _llamar
 _ENUMERADOR = "BCDE0395-E52F-467C-8E3D-C4579291692E"
 _I_ENUMERADOR = "A95664D2-9614-4F35-A746-DE8DB63617E6"
 _I_VOLUMEN = "5CDF2C82-841E-4546-9722-0CF74078229A"  # IAudioEndpointVolume
+CERO = 0.005  # por debajo, es volumen 0
 
 
 class Volumen:
@@ -64,15 +65,33 @@ class Volumen:
         return nivel
 
     def _poner(self, nivel):
-        """Al subirlo se quita el silencio, como con las teclas."""
+        """Al subirlo se quita el silencio, como con las teclas; a 0, se silencia, para que el icono lo diga."""
         nivel = min(max(nivel, 0.0), 1.0)
         sube, self.nivel = nivel > self.nivel, nivel
         try:
             _llamar(self._mando, 7, (c.c_float, c.c_void_p), self.nivel, None)
-            if sube:
+            if nivel <= CERO:
+                _llamar(self._mando, 14, (w.BOOL, c.c_void_p), True, None)
+            elif sube:
                 _llamar(self._mando, 14, (w.BOOL, c.c_void_p), False, None)
         except OSError:
             self.cerrar()  # han quitado los cascos
+
+    def silenciar_si_cero(self):
+        """Windows deja el volumen a 0 sin silenciar, y el icono sigue con el altavoz normal: aquí se silencia."""
+        self.abrir()
+        try:
+            if self.nivel is not None and self.nivel <= CERO:
+                callado = w.BOOL()
+                _llamar(self._mando, 15, (c.c_void_p,), c.byref(callado))
+                if not callado.value:
+                    _llamar(self._mando, 14, (w.BOOL, c.c_void_p), True, None)
+                    return True
+            return False
+        except OSError:
+            return False
+        finally:
+            self.cerrar()
 
     def cerrar(self):
         for objeto in reversed(self._objetos):
@@ -80,3 +99,17 @@ class Volumen:
                 _llamar(objeto, 2, ())  # Release
         self._objetos, self._mando, self.nivel = [], None, None
         self._antes.clear()
+
+
+def vigilar_el_cero(cada=1.0):
+    """Hilo para toda la vida de Batuta: si el volumen se queda a 0 (lo baje quien lo baje), lo silencia."""
+    import threading
+    import time
+
+    def bucle():
+        volumen = Volumen()
+        while True:
+            volumen.silenciar_si_cero()
+            time.sleep(cada)
+
+    threading.Thread(target=bucle, daemon=True, name="volumen a cero").start()

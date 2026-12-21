@@ -25,7 +25,7 @@ from grabacion import Grabadora
 from motor import Motor
 from movil import Movil
 from musica import Musica
-from volumen import Volumen
+from volumen import Volumen, vigilar_el_cero
 from voz import VOCES, Voz, decir
 
 PUERTO = 8777
@@ -310,6 +310,7 @@ def main():
 
     difusor = Difusor()
     motor = Motor(difusor.publicar, camara=op.camara, fotos=op.fotos, grabadora=Grabadora(GRABACIONES))
+    vigilar_el_cero()
     leer_ajustes(motor)
     difusor.poner({"camara": "apagada", "raton": False, "ajustes": motor.ajustes})
     app = web.Application(middlewares=[solo_local])

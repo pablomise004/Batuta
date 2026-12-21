@@ -1426,6 +1426,17 @@ class Hablar(unittest.TestCase):
 
         self.con_voz(prueba)
 
+    def test_a_cero_el_volumen_queda_silenciado_y_al_subir_no(self):
+        import volumen
+
+        llamadas = []
+        v = volumen.Volumen()
+        v._mando, v.nivel = object(), 0.3
+        with patch.object(volumen, "_llamar", lambda _o, i, _t, *a: llamadas.append((i, a[0]))):
+            v._poner(0.0)
+            v._poner(0.2)
+        self.assertEqual(llamadas, [(7, 0.0), (14, True), (7, 0.2), (14, False)])
+
     def test_una_respuesta_larga_se_dice_entera_por_trozos(self):
         trozos = voz_mod.partir("Puedo abrir programas. " * 30)
         self.assertGreater(len(trozos), 2)
