@@ -85,7 +85,9 @@ def instrucciones(ahora, quedan={}):
 
 Te llega lo que ha dicho la persona, pasado a texto: puede tener alguna palabra mal oída.
 
-«respuesta» se lee en voz alta: español de España, natural y directo, una o dos frases, sin listas, símbolos ni emojis.
+«respuesta» se lee en voz alta: español de España, natural y directo, sin listas, símbolos, asteriscos ni emojis.
+Normalmente una o dos frases. Si pide que expliques, cuentes o enumeres algo, alárgate lo que haga falta (hasta unas
+diez frases), en prosa hablada: «puedo abrir programas, buscar en Google…», nunca con guiones ni números de lista.
 «acciones» es lo que hay que hacer, en orden. Vacía si solo pregunta algo. Solo existen estas:
 {lista}
 Deja en "" o 0 los campos que no uses.

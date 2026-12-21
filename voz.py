@@ -50,6 +50,18 @@ def sin_llamada(texto):
     return ""
 
 
+def partir(texto, largo=220):
+    """En trozos de frases enteras: el primero suena enseguida y los demás se preparan mientras tanto."""
+    frases = [f for f in re.split(r"(?<=[.!?;:])\s+", texto.strip()) if f]
+    trozos = []
+    for f in frases:
+        if trozos and len(trozos[-1]) + len(f) < largo:
+            trozos[-1] += " " + f
+        else:
+            trozos.append(f)
+    return trozos
+
+
 async def decir(texto, voz):
     """El texto, leído por Microsoft, en mp3. None si hoy no contesta: entonces se queda escrito."""
     import edge_tts
@@ -59,7 +71,7 @@ async def decir(texto, voz):
         return b"".join(trozos) or None
 
     try:
-        return await asyncio.wait_for(pedir(), 8)
+        return await asyncio.wait_for(pedir(), 8 + len(texto) / 40)  # una respuesta larga tarda más en prepararse
     except Exception:  # noqa: BLE001 — es un servicio sin garantías: falle como falle, no se habla
         return None
 
@@ -463,27 +475,38 @@ class Voz:
     # ── Contestar y preguntar ──
 
     async def _hablar(self, texto):
-        """Lo dice en alto y espera a que acabe. Falso si no ha podido: entonces solo queda escrito."""
+        """Lo dice en alto y espera a que acabe. Falso si no ha podido: entonces solo queda escrito.
+
+        Por trozos: mientras suena uno se prepara el siguiente, así una respuesta larga empieza igual de rápido."""
         if not self.gustos["alto"] or not self.altavoces:
             return False
-        audio = await decir(texto, VOCES[self.gustos["voz"]])
-        if audio is None:
-            return False
-        self._callado.clear()
-        self.audio = ((self.audio[0] if self.audio else 0) + 1, base64.b64encode(audio).decode())
-        self._avisar()
+        voz = VOCES[self.gustos["voz"]]
+        trozos = partir(texto) or [texto]
+        siguiente = asyncio.create_task(decir(trozos[0], voz))
         try:
-            await asyncio.wait_for(self._callado.wait(), len(audio) / 6000 + 2)  # a 48 kbit/s, 6000 bytes por segundo
-        except asyncio.TimeoutError:
-            pass
-        return True
+            for i in range(len(trozos)):
+                audio = await siguiente
+                siguiente = asyncio.create_task(decir(trozos[i + 1], voz)) if i + 1 < len(trozos) else None
+                if audio is None:
+                    return i > 0
+                self._callado.clear()
+                self.audio = ((self.audio[0] if self.audio else 0) + 1, base64.b64encode(audio).decode())
+                self._avisar()
+                try:
+                    await asyncio.wait_for(self._callado.wait(), len(audio) / 6000 + 2)  # a 48 kbit/s, 6000 bytes por segundo
+                except asyncio.TimeoutError:
+                    pass
+            return True
+        finally:
+            if siguiente is not None:
+                siguiente.cancel()
 
     async def _contestar(self, texto, pide, en_alto):
         self._poner("hablando", texto=texto, oido=pide)
         if en_alto and await self._hablar(texto):
-            await asyncio.sleep(1.5)
+            await asyncio.sleep(0.4)  # que no se oiga a sí mismo al volver a escuchar
         else:
-            await asyncio.sleep(min(2 + len(texto) / 16, 12))  # lo que se tarda en leerlo
+            await asyncio.sleep(min(1 + len(texto) / 25, 8))  # lo justo para leerlo: «Abriendo YouTube», enseguida
 
     async def _preguntar(self, permiso):
         """Solo vale la frase entera o el botón. Cualquier otra cosa, o el silencio, es que no."""

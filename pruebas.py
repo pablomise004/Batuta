@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import cifrado
 import mando
+import voz as voz_mod
 import movil
 import ordenes
 import tunel
@@ -1422,6 +1423,33 @@ class Hablar(unittest.TestCase):
             voz._oye(["oye", "0.31", "0.5", "1.4"], 0)
             self.assertEqual(voz.estado["que"], "espera")
             self.assertEqual([(o["seguro"], o["vale"]) for o in voz.estado["oidos"]], [(0.31, False)])
+
+        self.con_voz(prueba)
+
+    def test_una_respuesta_larga_se_dice_entera_por_trozos(self):
+        trozos = voz_mod.partir("Puedo abrir programas. " * 30)
+        self.assertGreater(len(trozos), 2)
+        self.assertTrue(all(len(t) < 240 and t.endswith(".") for t in trozos))
+        self.assertEqual(" ".join(trozos), ("Puedo abrir programas. " * 30).strip())
+
+        async def prueba(voz, sonar):
+            dichos = []
+
+            async def decir(texto, _voz):
+                dichos.append(texto)
+                return b"x" * 600
+
+            async def callarse():  # la isla acaba cada trozo enseguida
+                while len(dichos) < len(trozos) or not voz._callado.is_set():
+                    voz._callado.set()
+                    await asyncio.sleep(0.01)
+
+            voz.altavoces = 1
+            with patch.object(voz_mod, "decir", decir):
+                calla = asyncio.create_task(callarse())
+                self.assertTrue(await voz._hablar("Puedo abrir programas. " * 30))
+                calla.cancel()
+            self.assertEqual(dichos, trozos)
 
         self.con_voz(prueba)
 
