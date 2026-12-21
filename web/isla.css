@@ -178,6 +178,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .voces i:nth-child(4) { animation-delay: -130ms !important; }
 @keyframes piensa { from { transform: translateY(-7px); } to { transform: translateY(7px); } }
 @keyframes habla { from { transform: scaleY(0.9); } to { transform: scaleY(2.5); } }
+/* Mientras escucha, respiran aunque estés callado: con tu voz, además, se estiran (scale va aparte de transform) */
+.voces.oyendo i, .voces.pregunta i { animation: respira 1.3s ease-in-out infinite alternate; }
+@keyframes respira { from { scale: 1 0.75; } to { scale: 1 1.45; } }
+.mini-isla .senal.voz, .mini-isla .voces { width: 28px; height: 20px; gap: 2px; }
+.mini-isla .voces i { width: 5px; height: 7px; border-radius: 3px; }
 .habla .fila { gap: 6px; }
 .dicho { position: relative; max-width: 350px; padding: 4px 12px 4px 2px; }
 .dicho p { font-size: 15px; line-height: 1.35; font-weight: 560; text-wrap: pretty; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }

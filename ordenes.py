@@ -16,7 +16,9 @@ import unicodedata
 import winreg
 from ctypes import wintypes
 from pathlib import Path
-from urllib.parse import quote_plus, urlsplit
+from urllib.parse import quote, quote_plus, urlsplit
+
+import brillo
 
 MUCHAS = 4  # acciones de una vez
 
@@ -26,6 +28,9 @@ QUE_HACE = {
     "buscar": "busca algo. texto: qué. donde: google, youtube, spotify, mapas, imágenes, wikipedia o amazon",
     "volumen": "pone el volumen del ordenador. numero: de 0 a 100",
     "cambiar_volumen": "lo sube o lo baja. numero: cuánto, como 10 o -10; si no lo dice, 15",
+    "brillo": "pone el brillo de la pantalla. numero: de 0 a 100",
+    "cambiar_brillo": "lo sube o lo baja. numero: cuánto, como 10 o -10; si no lo dice, 20",
+    "buscar_archivo": "busca un archivo o una carpeta en este ordenador por su nombre y enseña lo que encuentra. texto: el nombre o parte de él",
     "musica": "los mandos de la música. texto: pausa, sigue, siguiente o anterior",
     "camara": "la cámara de Batuta, para manejar con las manos. numero: 1 encender, 0 apagar",
     "raton": "que las manos muevan el ratón. numero: 1 sí, 0 no",
@@ -234,6 +239,30 @@ class Ordenes:
         sitio = sitio if sitio in SITIOS else "google"
         ir_a(SITIOS[sitio].format(quote_plus(texto)), donde)
         return f"Buscar «{texto}» en {sitio.capitalize()}"
+
+    def hacer_buscar_archivo(self, texto, _donde, _numero):
+        if not texto:
+            raise NoPuedo("No sé qué archivo buscas.")
+        casa = Path.home()
+        subprocess.Popen([SISTEMA.parent / "explorer.exe", f"search-ms:displayname=Buscar «{texto}»&crumb=System.Generic.String%3A{quote(texto)}&crumb=location:{quote(str(casa))}"])
+        return f"Buscar «{texto}» en tus carpetas"
+
+    # ── Pantalla ──
+
+    def _brillo_a(self, nivel):
+        nivel = min(max(nivel, 0), 100)
+        if not brillo.poner(nivel):
+            raise NoPuedo("Esta pantalla no me deja cambiar el brillo. En un monitor, mira que tenga el DDC/CI encendido en su menú.")
+        return f"Brillo al {nivel} %"
+
+    def hacer_brillo(self, _texto, _donde, numero):
+        return self._brillo_a(numero)
+
+    def hacer_cambiar_brillo(self, _texto, _donde, numero):
+        ahora = brillo.leer()
+        if ahora is None:
+            raise NoPuedo("Esta pantalla no me deja cambiar el brillo. En un monitor, mira que tenga el DDC/CI encendido en su menú.")
+        return self._brillo_a(ahora + (numero or 20))
 
     # ── Sonido ──
 

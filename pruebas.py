@@ -1197,6 +1197,26 @@ class OrdenesHabladas(unittest.TestCase):
         self.hacer("cambiar_volumen", numero=-30)
         self.assertAlmostEqual(self.m.nivel, 0.7)
 
+    def test_el_brillo_no_se_pasa_y_dice_si_no_puede(self):
+        puesto = []
+        with patch.object(ordenes.brillo, "poner", side_effect=lambda n: puesto.append(n) or 1), patch.object(ordenes.brillo, "leer", return_value=90):
+            self.assertEqual(self.hacer("brillo", numero=150), "Brillo al 100 %")
+            self.assertEqual(self.hacer("cambiar_brillo", numero=-30), "Brillo al 60 %")
+            self.hacer("cambiar_brillo")  # si no dice cuánto, 20
+        self.assertEqual(puesto, [100, 60, 100])
+        with patch.object(ordenes.brillo, "poner", return_value=0), self.assertRaises(ordenes.NoPuedo):
+            self.hacer("brillo", numero=50)
+        with patch.object(ordenes.brillo, "leer", return_value=None), self.assertRaises(ordenes.NoPuedo):
+            self.hacer("cambiar_brillo", numero=10)
+
+    def test_buscar_un_archivo_abre_la_busqueda_del_explorador(self):
+        with patch.object(ordenes.subprocess, "Popen") as abre:
+            self.assertEqual(self.hacer("buscar_archivo", "factura luz"), "Buscar «factura luz» en tus carpetas")
+        (orden,), _ = abre.call_args
+        self.assertTrue(orden[1].startswith("search-ms:") and "factura%20luz" in orden[1])
+        with self.assertRaises(ordenes.NoPuedo):
+            self.hacer("buscar_archivo", "")
+
     def test_pausar_lo_que_ya_esta_parado_no_lo_pone_en_marcha(self):
         self.hacer("musica", "pausa")
         self.m.estado["suena"] = False
@@ -1371,7 +1391,7 @@ class Hablar(unittest.TestCase):
 
         self.con_voz(prueba)
 
-    def test_tras_hacer_algo_no_sigue_escuchando(self):
+    def test_tras_hacer_algo_tambien_sigue_escuchando(self):
         async def prueba(voz, sonar):
             async def pensar(pide, antes):
                 return "", [{"que": "volumen", "valor": 0.5}]
@@ -1389,7 +1409,8 @@ class Hablar(unittest.TestCase):
             await sonar(1.5, 30)
             for _ in range(50):
                 await asyncio.sleep(0)
-            self.assertEqual(voz.estado["que"], "espera")
+            self.assertEqual((voz.estado["que"], voz.estado.get("sigue")), ("oyendo", True))  # «¿y el Barça?» sin volver a llamarle
+            self.assertEqual(voz.estado["charla"][0]["tu"], "volumen a la mitad")
 
         self.con_voz(prueba)
 
@@ -1701,6 +1722,26 @@ class DesdeElMovil(unittest.TestCase):
                 self.assertEqual((await self.pedir(t, aparato, {"t": "captura"}))[-1][1], b"jpg")
                 next(iter(t._charlas.values())).ve_hasta = 0
                 self.assertEqual((await self.pedir(t, aparato, {"t": "captura"}))[0][0]["paso"], "huella")
+
+        self.con_movil(prueba)
+
+    def test_la_pantalla_en_directo_espera_a_que_la_pinte_y_para(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+            vistas = iter([(b"uno", 1), (b"", 1), (b"dos", 2)] + [(b"", 2)] * 100)
+            with patch.object(movil.pantalla, "vista", side_effect=lambda antes: next(vistas)):
+                (m, _), *_ = await self.pedir(t, aparato, {"t": "directo", "si": True})
+                self.assertEqual((m["paso"], m["texto"]), ("huella", "Ver la pantalla"))
+                mensaje = f"batuta-huella-1\n{movil.b64(t._yo.id)}\nVer la pantalla\n{m['reto']}".encode()
+                firma = base64.b64encode(aparato.dedo.firmar(mensaje)).decode()
+                llega = await self.pedir(t, aparato, {"t": "firma", "firma": firma}, espera=0.5)
+                self.assertEqual([(m["paso"], a) for m, a in llega], [("marco", b"uno")])  # hasta que no la pinta, no hay otra
+                llega = await self.pedir(t, aparato, {"t": "visto"}, espera=0.6)
+                self.assertEqual([a for _, a in llega], [b"dos"])  # la que no cambiaba no se manda
+                await self.pedir(t, aparato, {"t": "visto"})
+                await self.pedir(t, aparato, {"t": "directo", "si": False})
+                self.assertTrue(next(iter(t._charlas.values())).directo is None)
+                self.assertEqual(await self.pedir(t, aparato, {"t": "visto"}, espera=0.5), [])
 
         self.con_movil(prueba)
 

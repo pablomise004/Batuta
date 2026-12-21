@@ -32,6 +32,11 @@ function recibirVoz(v) {
   $("voz-quedan").hidden = !v.cupo.length;
   $("voz-ultimas").replaceChildren(...v.ultimas.toReversed().map(paso));
   $("voz-oidos-caja").hidden = !v.oidos?.length;
+  $("voz-charla-caja").hidden = !v.charla?.length;
+  $("voz-charla").replaceChildren(...(v.charla ?? []).flatMap(({ tu, yo }) => [
+    Object.assign(document.createElement("li"), { className: "tu", textContent: tu }),
+    Object.assign(document.createElement("li"), { className: "yo", textContent: yo }),
+  ]));
   $("voz-oidos").replaceChildren(...(v.oidos ?? []).toReversed().map((o) => llamada(o, v.seguro)));
 }
 
@@ -222,3 +227,5 @@ function recibirClaveVista({ i, texto }) {
   sitio.dataset.vista = "1";
   sitio.nextSibling.textContent = "Ocultar";
 }
+
+$("voz-olvidar").onclick = () => mandar({ voz: "olvidar" });

@@ -275,3 +275,11 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 22px; border: 0; bo
 #claves-groq .boton { padding: 6px 12px; font-size: 13px; }
 
 #voz-oidos-caja h4 { margin: 16px 0 10px; }
+
+/* Lo que recuerda: tus frases a la derecha, las suyas a la izquierda */
+#voz-charla-caja .titulo { margin: 16px 0 10px; }
+#voz-charla-caja h4 { margin: 0; }
+.charla { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
+.charla li { max-width: 80%; padding: 7px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.charla .tu { align-self: flex-end; background: var(--panel2); color: var(--texto); border-bottom-right-radius: 5px; }
+.charla .yo { align-self: flex-start; background: var(--fondo); border: 1px solid var(--borde); color: var(--texto); border-bottom-left-radius: 5px; }

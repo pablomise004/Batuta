@@ -7,7 +7,7 @@ export const hablando = (v) => ACTIVA.has(v.que);
 const SALIDA = [0.23, 1, 0.32, 1];
 
 /** Cuatro gotas que se estiran con tu voz y se funden entre ellas. Al contestar, se mueven solas. */
-function Gotas({ que, nivel = 0 }) {
+export function Gotas({ que, nivel = 0 }) {
   const oye = que === "oyendo" || que === "pregunta";
   return (
     <span className={`voces charco ${que}`} aria-hidden="true">

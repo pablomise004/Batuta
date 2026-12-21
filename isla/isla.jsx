@@ -5,7 +5,7 @@ import { Ajustes, Datos, useGustos } from "./ajustes.jsx";
 import { ANCHO, ARRIBA, BOTON, Filtros, Fondo, HUECO, PEGADA, sitioDe } from "./liquido.jsx";
 import { Cancion, Caratula, Ondas, Tarjeta } from "./musica.jsx";
 import { Recuadro } from "./vista.jsx";
-import { Habla, hablando, useAltavoz } from "./voz.jsx";
+import { Gotas, Habla, hablando, useAltavoz } from "./voz.jsx";
 
 // Fuera de la ventana de Electron (en un navegador, para probar) no hay a quién avisar
 const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), clave: () => window.open("/#voz"), telefono: () => window.open("/#movil"), asomar() {}, alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
@@ -247,7 +247,10 @@ function Isla() {
   const pedir = useCallback((orden, valor) => mandar({ musica: orden, valor }), []);
   const [asoma, asomar] = useState(false);
   const habla = hablando(voz);
-  const mini = gustos.isla === "mini" && !abierto && !asoma && !habla;
+  // Pequeña, mientras solo te escucha o piensa: crece cuando tiene algo que decirte
+  const escucha = gustos.isla === "mini" && (voz.que === "oyendo" || voz.que === "pensando");
+  const grande = habla && !escucha;
+  const mini = gustos.isla === "mini" && !abierto && !asoma && !grande;
   // Un recuadro vacío no dice nada. Con los ajustes abiertos se ve siempre, para elegir
   const conRecuadro = encendida && ((hayMano && (!e.pausado || gustos.enPausa)) || abierto === "ajustes");
   const arriba = oculta && !habla ? -(medida.height + 30) : mini ? PEGADA : ARRIBA;
@@ -374,14 +377,15 @@ function Isla() {
 
       <motion.div className="isla" style={{ width: ancho, height: alto, y: caida }}>
         <div className={`dentro ${mini ? "mini-isla" : ""}`} ref={dentro} style={{ "--musica": musica.color ?? "#d6d6d6" }}>
-          {habla ? (
+          {grande ? (
             <motion.div key="habla" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: quieto ? 0 : 0.05 }}><Habla v={voz} responder={responder} /></motion.div>
           ) : mini ? (
             <motion.div key="mini" className="fila" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18, delay: quieto ? 0 : 0.08 }}>
               <AnimatePresence initial={false}>
                 {conRecuadro && <Hueco key="recuadro" ancho={72} quieto={quieto}><Recuadro e={e} foto={foto} modo={gustos.vista} mini /></Hueco>}
               </AnimatePresence>
-              {(encendida || !musica.hay || vista !== ESTADOS.apagada) && <div className="senal">{dibujo}</div>}
+              {escucha ? <div className="senal voz" title={voz.que === "pensando" ? "Pensando" : "Te escucho"}><Gotas que={voz.que} nivel={voz.nivel} /></div>
+                : (encendida || !musica.hay || vista !== ESTADOS.apagada) && <div className="senal">{dibujo}</div>}
               <AnimatePresence mode="popLayout" initial={false}>
                 {((URGE.has(e.aviso?.codigo) && vista.titulo !== NORMAL.titulo && !sabido) || vista === ESTADOS.error) && (
                   <motion.b key={vista.titulo} className="urge" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, filter: quieto ? "none" : "blur(4px)" }} transition={{ duration: 0.16 }}>{vista.titulo}</motion.b>

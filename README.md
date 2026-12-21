@@ -47,8 +47,12 @@ del navegador) o nada. Si Spotify está cerrado, sale un botón para abrirlo.
 Groq», o el botón **Hablar** de la isla. Hace falta una clave gratuita de [Groq](https://console.groq.com/keys): se pone en
 **Por dentro**, y Windows la guarda cifrada en `%APPDATA%\Batuta`, nunca en esta carpeta. Viene apagada.
 
-- Sabe abrir programas, carpetas y páginas, buscar (Google, YouTube, Spotify, mapas, Wikipedia…), el volumen, los mandos
-  de la música, la cámara y el ratón de Batuta, enseñar el escritorio, bloquear la pantalla y contestar preguntas.
+- Sabe abrir programas, carpetas y páginas, buscar (Google, YouTube, Spotify, mapas, Wikipedia…), buscar archivos y
+  carpetas por su nombre, el volumen, el brillo (la pantalla del portátil, o un monitor con DDC/CI), los mandos de la
+  música, la cámara y el ratón de Batuta, enseñar el escritorio, bloquear la pantalla y contestar preguntas.
+- **Se puede seguir la charla.** Tras contestarte sigue escuchando 6 segundos, sin volver a llamarle («¿y el Barça?»).
+  Recuerda las 10 últimas frases de los últimos 15 minutos, de aquí y del móvil, solo en memoria; en **Por dentro** se ven
+  y se borran con **Empezar de cero**. Con la isla en mini, mientras escucha se queda pequeña.
 - **Cerrar un programa, apagar, reiniciar y suspender** hay que confirmarlo con la frase entera («sí, apágalo») o el botón:
   un «sí» suelto no vale, porque lo puede decir un vídeo. Apagar y reiniciar esperan además 10 segundos, y se paran con
   un «no», con el botón o volviendo a llamarle.
@@ -95,7 +99,7 @@ Fuera de eso, la imagen no se guarda, y nunca sale del ordenador. Al cerrar la p
 ## En el móvil
 
 Con la aplicación de Android (aparte, privada) se le habla o se le escribe desde cualquier sitio, y tiene a mano la
-música, el volumen, una captura de la pantalla, bloquear y apagar. Hace falta un servidor propio que los presente.
+música, el volumen, la pantalla en directo, bloquear y apagar. Hace falta un servidor propio que los presente.
 En **Ajustes → Móvil** se escribe su dirección y su clave de alta (una sola vez); la dirección puede llevar una ruta
 (`midominio.org/batuta`) si el servidor va detrás de otro, sin dominio propio, y **Añadir un móvil** enseña un código
 que el móvil lee. No hay contraseñas: cada aparato tiene su clave, y el móvil pide la huella para ver la pantalla y para
@@ -146,7 +150,8 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
   para lo peligroso. Lo que recuerda (servidor y móviles) va en `movil.dat`, cifrado por Windows, que no se sube.
 - `tunel.py`: el cifrado de punta a punta con el móvil (ECDH P‑256 y AES‑GCM, con las dos claves firmando). El servidor
   de en medio solo pasa bytes.
-- `pantalla.py`: la captura que se manda al móvil, y si Windows está bloqueado.
+- `pantalla.py`: la captura y la pantalla en directo que se mandan al móvil, y si Windows está bloqueado.
+- `brillo.py`: el brillo de las pantallas, por WMI (portátil) y DDC/CI (monitores).
 - `raton.py`: mueve el ratón de Windows, en todos los monitores.
 - `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
 - `isla/`: la ventana flotante (Electron + React). `principal.js` es la ventana. Lo que se ve: `isla.jsx`, con
@@ -174,7 +179,8 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
    aplicación de Android y el servidor están en un repositorio privado aparte.
    - Primero, órdenes habladas o escritas, con la respuesta y una captura de la pantalla. **Hecho** (falta probarlo
      con el servidor de verdad).
-   - Después, ver la pantalla en directo y manejarla.
+   - Después, ver la pantalla en directo (**hecho**: unas 5 vistas por segundo, solo cuando cambia, por el mismo
+     túnel cifrado) y manejarla con el dedo.
    - Seguridad: emparejar el móvil con un código en la pantalla, cifrado de extremo a extremo (el servidor no
      puede leer ni inventar órdenes), poder desvincularlo, y aviso en la isla mientras esté conectado.
    - Límites: el ordenador tiene que estar encendido y sin suspender, y Windows no deja ver desde una aplicación

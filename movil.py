@@ -24,11 +24,12 @@ import cifrado
 import pantalla
 from cerebro import Fallo
 from tunel import Identidad, Roto, Tunel, firmado, sello
-from voz import RECUERDA, VOCES, decir
+from voz import VOCES, decir
 
 QR = 180  # segundos que vale un código
 HUELLA = 60  # segundos para poner el dedo
 PANTALLA = 300  # segundos que se puede ver la pantalla sin volver a ponerlo
+RITMO = 5  # vistas por segundo de la pantalla en directo, como mucho: solo se manda si ha cambiado
 MIRAR = 2  # segundos entre vistazos al volumen
 MAXIMO = 2 * 1024 * 1024
 FRASE = 15 * 32000  # bytes de sonido, como mucho: 15 segundos
@@ -77,9 +78,10 @@ class Charla:
     movil: dict = None  # lo que se guardó de él. None: aún no está emparejado
     orden: asyncio.Task = None
     firmas: dict = field(default_factory=dict)  # número de orden → a la espera de la huella
-    antes: list = field(default_factory=list)  # (cuándo, frase, respuesta)
     ve_hasta: float = 0.0
     cara: int = 0  # la última carátula que tiene
+    directo: asyncio.Task = None  # la pantalla en directo
+    visto: asyncio.Event = field(default_factory=asyncio.Event)  # el móvil ya ha pintado la última vista
 
 
 class Movil:
@@ -296,8 +298,9 @@ class Movil:
         charla = self._charlas.pop(movil, None)
         if charla is None:
             return
-        if charla.orden is not None:
-            charla.orden.cancel()  # si estaba a punto de apagar, ya no
+        for tarea in (charla.orden, charla.directo):
+            if tarea is not None:
+                tarea.cancel()  # si estaba a punto de apagar, ya no; y la pantalla deja de salir
         if self._vigia is not None and not self._charlas:
             self._vigia.cancel()
             self._vigia = None
@@ -407,6 +410,12 @@ class Movil:
             await asyncio.to_thread(self._voz.poner, self._volumen)
         elif que == "firma" and n in charla.firmas and not charla.firmas[n].done():
             charla.firmas[n].set_result(m.get("firma"))
+        elif que == "visto":
+            charla.visto.set()
+        elif que == "directo" and isinstance(n, int):
+            if charla.directo is not None:
+                charla.directo.cancel()
+            charla.directo = asyncio.create_task(self._directo(charla, n)) if m.get("si") is True else None
         elif que == "adios":  # el móvil se ha desvinculado él solo
             await self.desvincular(b64(charla.id))
         elif que == "no":
@@ -443,13 +452,12 @@ class Movil:
                 dicho = sonido[: FRASE & ~1]
             else:
                 dicho = str(m.get("texto") or "").strip()[:500]
-            ahora = time.monotonic()
-            charla.antes = [a for a in charla.antes if ahora - a[0] < RECUERDA][-4:]
+            # Una sola conversación: lo que hablas desde el móvil y aquí sigue el mismo hilo
             pide, respuesta, en_alto, hecho = await self._voz.encargo(
-                dicho, [a[1:] for a in charla.antes], preguntar, lambda pide: decir_paso("oido", texto=pide)
+                dicho, self._voz.recuerdo(), preguntar, lambda pide: decir_paso("oido", texto=pide)
             )
             if pide:
-                charla.antes.append((time.monotonic(), pide, respuesta))
+                self._voz.anotar(pide, respuesta)
             await decir_paso("fin", texto=respuesta, hecho=hecho)
             if en_alto and m.get("alto") is True:
                 mp3 = await decir(respuesta, VOCES[self._voz.gustos["voz"]])
@@ -471,6 +479,36 @@ class Movil:
             charla.firmas.pop(n, None)
         mensaje = f"batuta-huella-1\n{b64(self._yo.id)}\n{para}\n{reto}"
         return firmado(base64.b64decode(charla.movil["huella"]), mensaje.encode(), datos)
+
+    async def _directo(self, charla, n):
+        """La pantalla en directo: una vista cada vez que cambia, sin pasar de RITMO por segundo ni de lo que el
+        móvil puede pintar (espera a que diga «visto»). Con la huella, como una captura, y como mucho PANTALLA s."""
+
+        async def decir_paso(paso, adjunto=b"", **mas):
+            await self._mandar(charla, {"t": "orden", "n": n, "paso": paso, **mas}, adjunto)
+
+        if time.monotonic() > charla.ve_hasta:
+            if not await self._huella(charla, n, "Ver la pantalla"):
+                await decir_paso("fin", texto="Sin la huella no la enseño.", hecho=[], mal=True)
+                return
+            charla.ve_hasta = time.monotonic() + PANTALLA
+        antes = None
+        while time.monotonic() < charla.ve_hasta and self._charlas.get(charla.id) is charla:
+            t = time.monotonic()
+            vista = await asyncio.to_thread(pantalla.vista, antes)
+            if vista is None:
+                await decir_paso("fin", texto="El ordenador está bloqueado.", hecho=[], mal=True)
+                return
+            jpg, antes = vista
+            if jpg:
+                charla.visto.clear()
+                await decir_paso("marco", jpg)
+                try:
+                    await asyncio.wait_for(charla.visto.wait(), 3)
+                except TimeoutError:
+                    pass
+            await asyncio.sleep(max(0.0, 1 / RITMO - (time.monotonic() - t)))
+        await decir_paso("fin", texto="Para seguir viéndola, vuelve a poner la huella.", hecho=[])
 
     async def _captura(self, charla, n, decir_paso):
         if time.monotonic() > charla.ve_hasta:

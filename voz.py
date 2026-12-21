@@ -25,7 +25,8 @@ CALLA = 0.9  # segundos sin hablar que cierran la frase
 EMPIEZA = 5.0  # lo que espera a que digas algo después de «Oye Windows»
 SIGUE = 6.0  # tras contestarte, lo que espera por si sigues la conversación sin volver a llamarle
 LARGA = 14.0  # segundos que dura como mucho una frase
-RECUERDA = 180  # segundos en los que «¿y la de Francia?» todavía se entiende
+RECUERDA = 900  # segundos en los que «¿y la de Francia?» todavía se entiende
+MEMORIA = 10  # cuántas frases tuyas, con su respuesta, se le recuerdan a Groq para seguir el hilo
 CONTESTA = 8.0  # segundos para decir que sí
 BAJA = 0.3  # a cuánto se queda el sonido mientras te escucha
 VOCES = {"alvaro": "es-ES-AlvaroNeural", "elvira": "es-ES-ElviraNeural", "ximena": "es-ES-XimenaNeural"}
@@ -147,6 +148,7 @@ class Voz:
             "cupo": self._cupo(),
             "ultimas": list(self.ultimas),
             "oidos": list(self.oidos),
+            "charla": [{"tu": pide, "yo": resp, "hace": round(time.monotonic() - t)} for t, pide, resp in self._antes],
             "seguro": SEGURO,
         }
 
@@ -326,6 +328,8 @@ class Voz:
             self._boton.put_nowait(orden == "si")
         elif orden == "callar":
             self._callar()
+        elif orden == "olvidar":
+            self.olvidar()
         elif orden == "callado":  # la isla ha terminado de hablar
             self._callado.set()
 
@@ -365,16 +369,21 @@ class Voz:
                     return
                 self._poner("pensando", oido=pide)
                 t = time.monotonic()
-                self._antes = [a for a in self._antes if t - a[0] < RECUERDA][-4:]
-                respuesta, acciones = await self._cerebro.pensar(pide, [a[1:] for a in self._antes])
+                respuesta, acciones = await self._cerebro.pensar(pide, self.recuerdo())
                 paso["ms"].append(round((time.monotonic() - t) * 1000))
-                respuesta, en_alto = await self._cumplir(respuesta, acciones, paso["hecho"])
+                pidio = []
+
+                async def preguntar(permiso):
+                    pidio.append(permiso)
+                    return await self._preguntar(permiso)
+
+                respuesta, en_alto = await self._cumplir(respuesta, acciones, paso["hecho"], preguntar)
                 paso["respuesta"] = respuesta
                 self.ultimas.append(paso)
-                self._antes.append((time.monotonic(), pide, respuesta))
+                self.anotar(pide, respuesta)
                 await self._contestar(respuesta, pide, en_alto)
-                if paso["hecho"] or not en_alto:
-                    return  # tras hacer algo, se acaba: que la tele no siga dando órdenes por ti
+                if pidio:
+                    return  # tras apagar, reiniciar o algo así, se acaba la charla
                 desde = hasta = self._sonido.oidas
                 sola, llamada, espera = True, False, SIGUE
         except (Fallo, asyncio.TimeoutError) as fallo:
@@ -387,6 +396,22 @@ class Voz:
             if self._charla is yo:
                 self._poner("espera")
             await asyncio.shield(self._subir_sonido())
+
+    # ── Lo que se habla, aquí y desde el móvil ──
+
+    def recuerdo(self):
+        """Las últimas (frase, respuesta): lo que se le manda a Groq para que siga el hilo. Solo en memoria."""
+        t = time.monotonic()
+        self._antes = [a for a in self._antes if t - a[0] < RECUERDA][-MEMORIA:]
+        return [a[1:] for a in self._antes]
+
+    def anotar(self, pide, respuesta):
+        self._antes.append((time.monotonic(), pide, respuesta))
+        self._avisar()
+
+    def olvidar(self):
+        self._antes = []
+        self._avisar()
 
     async def _frase(self, desde, hasta, sola, espera=EMPIEZA, **muestra):
         """El sonido desde `desde` hasta que te callas, o None si no dices nada.
