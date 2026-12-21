@@ -180,8 +180,8 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
    aplicación de Android y el servidor están en un repositorio privado aparte.
    - Primero, órdenes habladas o escritas, con la respuesta y una captura de la pantalla. **Hecho** (falta probarlo
      con el servidor de verdad).
-   - Después, ver la pantalla en directo y manejarla con el dedo. **Hecho**: unas 5 vistas por segundo, solo cuando
-     cambia, por el mismo túnel cifrado; se elige qué monitor; manejar (clic, botón derecho, arrastrar, rueda y
+   - Después, ver la pantalla en directo y manejarla con el dedo. **Hecho**: hasta 15 vistas por segundo; la primera
+     entera y después solo los trozos que cambian, con la calidad ajustada a la red, por el mismo túnel cifrado; se elige qué monitor; manejar (clic, botón derecho, arrastrar, rueda y
      escribir) pide su propia huella (`mando.py`).
    - Seguridad: emparejar el móvil con un código en la pantalla, cifrado de extremo a extremo (el servidor no
      puede leer ni inventar órdenes), poder desvincularlo, y aviso en la isla mientras esté conectado.

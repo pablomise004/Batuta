@@ -6,6 +6,7 @@ que confirmar, el móvil tiene que firmar con una clave que solo se abre con la 
 """
 
 import asyncio
+from collections import deque
 import base64
 import json
 import re
@@ -30,7 +31,8 @@ from voz import VOCES, decir
 QR = 180  # segundos que vale un código
 HUELLA = 60  # segundos para poner el dedo
 PANTALLA = 300  # segundos que se puede ver la pantalla sin volver a ponerlo
-RITMO = 5  # vistas por segundo de la pantalla en directo, como mucho: solo se manda si ha cambiado
+RITMO = 15  # vistas por segundo de la pantalla en directo, como mucho: solo se manda lo que ha cambiado
+EN_VUELO = 2  # vistas camino del móvil a la vez: sin esperar la ida y vuelta de cada una
 MIRAR = 2  # segundos entre vistazos al volumen
 MAXIMO = 2 * 1024 * 1024
 FRASE = 15 * 32000  # bytes de sonido, como mucho: 15 segundos
@@ -82,7 +84,8 @@ class Charla:
     ve_hasta: float = 0.0
     cara: int = 0  # la última carátula que tiene
     directo: asyncio.Task = None  # la pantalla en directo
-    visto: asyncio.Event = field(default_factory=asyncio.Event)  # el móvil ya ha pintado la última vista
+    visto: asyncio.Event = field(default_factory=asyncio.Event)  # el móvil ha pintado otra vista
+    vistos: deque = field(default_factory=deque)  # cuándo las ha ido pintando
     cual: int = 0  # qué pantalla está viendo, de izquierda a derecha
     maneja_hasta: float = 0.0  # hasta cuándo puede manejar el ordenador sin volver a poner la huella
 
@@ -416,6 +419,7 @@ class Movil:
         elif que == "firma" and n in charla.firmas and not charla.firmas[n].done():
             charla.firmas[n].set_result(m.get("firma"))
         elif que == "visto":
+            charla.vistos.append(time.monotonic())
             charla.visto.set()
         elif que == "directo" and isinstance(n, int):
             if charla.directo is not None:
@@ -508,8 +512,9 @@ class Movil:
         await self._mandar(charla, {"t": "orden", "n": n, "paso": "manejar"})
 
     async def _directo(self, charla, n, cual=0):
-        """La pantalla en directo: una vista cada vez que cambia, sin pasar de RITMO por segundo ni de lo que el
-        móvil puede pintar (espera a que diga «visto»). Con la huella, como una captura, y como mucho PANTALLA s."""
+        """La pantalla en directo: la primera vista entera y después solo los trozos que cambian, sin pasar de RITMO
+        por segundo ni dejar más de EN_VUELO sin pintar en el móvil (cada una la confirma con «visto»). Calidad y
+        tamaño se ajustan a lo que tarda en llegar. Con la huella, como una captura, y como mucho PANTALLA s."""
 
         async def decir_paso(paso, adjunto=b"", **mas):
             await self._mandar(charla, {"t": "orden", "n": n, "paso": paso, **mas}, adjunto)
@@ -519,26 +524,39 @@ class Movil:
                 await decir_paso("fin", texto="Sin la huella no la enseño.", hecho=[], mal=True)
                 return
             charla.ve_hasta = time.monotonic() + PANTALLA
-        antes, raton_antes = None, None
+        emisor = pantalla.Emisor()
+        vuelo = []  # cuándo salió cada vista que el móvil aún no ha pintado
+        charla.vistos.clear()
+        caja_antes, raton_antes = None, None
         while time.monotonic() < charla.ve_hasta and self._charlas.get(charla.id) is charla:
             t = time.monotonic()
+            while charla.vistos and vuelo:
+                emisor.tardo(charla.vistos.popleft() - vuelo.pop(0))
+            charla.vistos.clear()
+            if len(vuelo) >= EN_VUELO:
+                charla.visto.clear()
+                try:
+                    await asyncio.wait_for(charla.visto.wait(), 3)
+                except TimeoutError:  # se han perdido: se vuelve a empezar, y más ligera
+                    emisor.tardo(3)
+                    emisor.antes, vuelo = None, []
+                continue
             cajas = pantalla.pantallas()
             charla.cual = min(max(cual, 0), len(cajas) - 1)
             caja = cajas[charla.cual]
-            vista = await asyncio.to_thread(pantalla.vista, antes, caja)
-            if vista is None:
+            if caja != caja_antes:
+                emisor.antes, caja_antes = None, caja
+            imagen = await asyncio.to_thread(pantalla.captura, caja)
+            if imagen is None:
                 await decir_paso("fin", texto="El ordenador está bloqueado.", hecho=[], mal=True)
                 return
-            jpg, antes = vista
+            trozos, datos = await asyncio.to_thread(emisor.preparar, imagen)
             raton = pantalla.raton_en(caja)
-            if jpg or raton != raton_antes:  # si solo se ha movido el ratón, va sin imagen
+            if trozos or raton != raton_antes:  # si solo se ha movido el ratón, va sin imagen
                 raton_antes = raton
-                charla.visto.clear()
-                await decir_paso("marco", jpg, pantallas=len(cajas), cual=charla.cual, raton=raton)
-                try:
-                    await asyncio.wait_for(charla.visto.wait(), 3)
-                except TimeoutError:
-                    pass
+                if trozos:
+                    vuelo.append(time.monotonic())
+                await decir_paso("marco", datos, trozos=trozos, lienzo=emisor.lienzo, pantallas=len(cajas), cual=charla.cual, raton=raton)
             await asyncio.sleep(max(0.0, 1 / RITMO - (time.monotonic() - t)))
         await decir_paso("fin", texto="Para seguir viéndola, vuelve a poner la huella.", hecho=[])
 

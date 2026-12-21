@@ -1754,25 +1754,54 @@ class DesdeElMovil(unittest.TestCase):
 
         self.con_movil(prueba)
 
-    def test_la_pantalla_en_directo_espera_a_que_la_pinte_y_para(self):
+    def test_la_pantalla_en_directo_manda_lo_que_cambia_sin_ahogar_al_movil(self):
+        def imagen(*cuadros):
+            im = np.zeros((256, 512, 3), np.uint8)
+            for c in cuadros:
+                im[:64, c * 64 : c * 64 + 64] = 200
+            return im
+
         async def prueba(t):
             aparato = await self.emparejado(t)
-            vistas = iter([(b"uno", 1), (b"", 1), (b"dos", 2)] + [(b"", 2)] * 100)
-            with patch.object(movil.pantalla, "vista", side_effect=lambda *_: next(vistas)), patch.object(movil.pantalla, "raton_en", return_value=None):
+            capturas = iter([imagen(), imagen(), imagen(1), imagen(1, 3)] + [imagen(1, 3)] * 300)
+            with patch.object(movil.pantalla, "captura", side_effect=lambda *_: next(capturas)), patch.object(movil.pantalla, "raton_en", return_value=None):
                 (m, _), *_ = await self.pedir(t, aparato, {"t": "directo", "si": True})
                 self.assertEqual((m["paso"], m["texto"]), ("huella", "Ver la pantalla"))
                 mensaje = f"batuta-huella-1\n{movil.b64(t._yo.id)}\nVer la pantalla\n{m['reto']}".encode()
                 firma = base64.b64encode(aparato.dedo.firmar(mensaje)).decode()
                 llega = await self.pedir(t, aparato, {"t": "firma", "firma": firma}, espera=0.5)
-                self.assertEqual([(m["paso"], a) for m, a in llega], [("marco", b"uno")])  # hasta que no la pinta, no hay otra
-                llega = await self.pedir(t, aparato, {"t": "visto"}, espera=0.6)
-                self.assertEqual([a for _, a in llega], [b"dos"])  # la que no cambiaba no se manda
-                await self.pedir(t, aparato, {"t": "visto"})
+                # entera, la igual no va, y solo el cuadro que cambia; la tercera espera a que pinte alguna
+                self.assertEqual([m["trozos"] for m, _ in llega], [[[0, 0, 512, 256, len(llega[0][1])]], [[64, 0, 64, 64, len(llega[1][1])]]])
+                self.assertEqual(llega[0][0]["lienzo"], [512, 256])
+                llega = await self.pedir(t, aparato, {"t": "visto"}, espera=0.5)
+                self.assertEqual([m["trozos"][0][:4] for m, _ in llega], [[192, 0, 64, 64]])
                 await self.pedir(t, aparato, {"t": "directo", "si": False})
                 self.assertTrue(next(iter(t._charlas.values())).directo is None)
                 self.assertEqual(await self.pedir(t, aparato, {"t": "visto"}, espera=0.5), [])
 
         self.con_movil(prueba)
+
+    def test_la_calidad_baja_con_la_red_lenta_y_sube_con_la_rapida(self):
+        e = movil.pantalla.Emisor()
+        e.preparar(np.zeros((1080, 1920, 3), np.uint8))
+        self.assertEqual(e.lienzo, [1280, 720])
+        for _ in range(4):
+            e.tardo(1.0)
+        self.assertEqual((e.nivel, e.antes), (0, None))  # más pequeña, y la siguiente va entera
+        e.preparar(np.zeros((1080, 1920, 3), np.uint8))
+        self.assertEqual(e.lienzo, [960, 540])
+        for _ in range(40):
+            e.tardo(0.05)
+        self.assertEqual(e.nivel, 2)
+
+    def test_al_quedarse_quieta_se_manda_entera_y_nitida(self):
+        e = movil.pantalla.Emisor()
+        quieta, cambia = np.zeros((256, 512, 3), np.uint8), np.zeros((256, 512, 3), np.uint8)
+        cambia[:64, :64] = 255
+        e.preparar(quieta)
+        self.assertEqual(len(e.preparar(cambia)[0]), 1)
+        enteras = [e.preparar(cambia)[0] for _ in range(20)]
+        self.assertEqual([t[0][:4] for t in enteras if t], [[0, 0, 512, 256]])  # una sola vez
 
     def test_manejar_pide_su_huella_y_solo_vale_viendo_la_pantalla(self):
         async def prueba(t):
@@ -1783,7 +1812,7 @@ class DesdeElMovil(unittest.TestCase):
                 return {"t": "firma", "firma": base64.b64encode(aparato.dedo.firmar(mensaje)).decode()}
 
             hecho = []
-            with patch.object(movil.pantalla, "vista", return_value=(b"", 1)), patch.object(movil.pantalla, "raton_en", return_value=None), \
+            with patch.object(movil.pantalla, "captura", return_value=np.zeros((64, 64, 3), np.uint8)), patch.object(movil.pantalla, "raton_en", return_value=None), \
                     patch.object(movil.pantalla, "pantallas", return_value=[(0, 0, 100, 100), (100, 0, 300, 200)]), \
                     patch.object(t._mando, "ejecutar", side_effect=lambda caja, m: hecho.append((caja, m["que"]))):
                 (m, _), *_ = await self.pedir(t, aparato, {"t": "directo", "si": True, "pantalla": 1})
