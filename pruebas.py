@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import cifrado
+import mando
 import movil
 import ordenes
 import tunel
@@ -1729,7 +1730,7 @@ class DesdeElMovil(unittest.TestCase):
         async def prueba(t):
             aparato = await self.emparejado(t)
             vistas = iter([(b"uno", 1), (b"", 1), (b"dos", 2)] + [(b"", 2)] * 100)
-            with patch.object(movil.pantalla, "vista", side_effect=lambda antes: next(vistas)):
+            with patch.object(movil.pantalla, "vista", side_effect=lambda *_: next(vistas)), patch.object(movil.pantalla, "raton_en", return_value=None):
                 (m, _), *_ = await self.pedir(t, aparato, {"t": "directo", "si": True})
                 self.assertEqual((m["paso"], m["texto"]), ("huella", "Ver la pantalla"))
                 mensaje = f"batuta-huella-1\n{movil.b64(t._yo.id)}\nVer la pantalla\n{m['reto']}".encode()
@@ -1742,6 +1743,33 @@ class DesdeElMovil(unittest.TestCase):
                 await self.pedir(t, aparato, {"t": "directo", "si": False})
                 self.assertTrue(next(iter(t._charlas.values())).directo is None)
                 self.assertEqual(await self.pedir(t, aparato, {"t": "visto"}, espera=0.5), [])
+
+        self.con_movil(prueba)
+
+    def test_manejar_pide_su_huella_y_solo_vale_viendo_la_pantalla(self):
+        async def prueba(t):
+            aparato = await self.emparejado(t)
+
+            def firmar(m):
+                mensaje = f"batuta-huella-1\n{movil.b64(t._yo.id)}\n{m['texto']}\n{m['reto']}".encode()
+                return {"t": "firma", "firma": base64.b64encode(aparato.dedo.firmar(mensaje)).decode()}
+
+            hecho = []
+            with patch.object(movil.pantalla, "vista", return_value=(b"", 1)), patch.object(movil.pantalla, "raton_en", return_value=None), \
+                    patch.object(movil.pantalla, "pantallas", return_value=[(0, 0, 100, 100), (100, 0, 300, 200)]), \
+                    patch.object(t._mando, "ejecutar", side_effect=lambda caja, m: hecho.append((caja, m["que"]))):
+                (m, _), *_ = await self.pedir(t, aparato, {"t": "directo", "si": True, "pantalla": 1})
+                await self.pedir(t, aparato, firmar(m))
+                await self.pedir(t, aparato, {"t": "mando", "que": "clic", "x": 0.5, "y": 0.5})
+                self.assertEqual(hecho, [])  # ver no es manejar
+                (m, _), *_ = await self.pedir(t, aparato, {"t": "manejar"})
+                self.assertEqual((m["paso"], m["texto"]), ("huella", "Manejar el ordenador"))
+                self.assertEqual((await self.pedir(t, aparato, firmar(m)))[-1][0]["paso"], "manejar")
+                await self.pedir(t, aparato, {"t": "mando", "que": "clic", "x": 0.5, "y": 0.5})
+                self.assertEqual(hecho, [((100, 0, 300, 200), "clic")])  # sobre la pantalla que ve
+                await self.pedir(t, aparato, {"t": "directo", "si": False})
+                await self.pedir(t, aparato, {"t": "mando", "que": "clic", "x": 0.5, "y": 0.5})
+                self.assertEqual(len(hecho), 1)  # sin verla, nada
 
         self.con_movil(prueba)
 
@@ -1802,6 +1830,19 @@ class AjustesSinCamara(unittest.TestCase):
         self.assertEqual((contado[-1]["ajustes"]["mano"], contado[-1]["camara"]), ("izquierda", "apagada"))
         m.ajustar(scroll=2.0, movil=False)
         self.assertEqual((contado[-1]["ajustes"]["scroll"], contado[-1]["ajustes"]["movil"]), (2.0, False))
+
+
+class Mando(unittest.TestCase):
+    def test_cae_en_su_pantalla_y_no_se_sale(self):
+        r = types.SimpleNamespace(hecho=[], mirar_pantallas=lambda: None, soltar_todo=lambda: None)
+        r.ejecutar = lambda orden: r.hecho.append(orden) or True
+        m = mando.Mando(r)
+        m.ejecutar((1920, 0, 3456, 864), {"que": "clic", "x": 0.5, "y": 0.25})
+        m.ejecutar((1920, 0, 3456, 864), {"que": "bajar", "x": 2, "y": -1})
+        m.ejecutar((1920, 0, 3456, 864), {"que": "rueda", "valor": 99})
+        self.assertEqual(r.hecho, [("mover", 2688, 216), ("clic", "izquierdo"), ("mover", 3455, 0), ("pulsar", "izquierdo"), ("girar", 20.0)])
+        self.assertFalse(m.ejecutar((0, 0, 10, 10), {"que": "formatear"}))
+        self.assertFalse(m.ejecutar((0, 0, 10, 10), {"que": "tecla", "texto": "windows"}))
 
 if __name__ == "__main__":
     unittest.main()

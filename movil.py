@@ -22,6 +22,7 @@ import segno
 
 import cifrado
 import pantalla
+from mando import Mando
 from cerebro import Fallo
 from tunel import Identidad, Roto, Tunel, firmado, sello
 from voz import VOCES, decir
@@ -82,6 +83,8 @@ class Charla:
     cara: int = 0  # la última carátula que tiene
     directo: asyncio.Task = None  # la pantalla en directo
     visto: asyncio.Event = field(default_factory=asyncio.Event)  # el móvil ya ha pintado la última vista
+    cual: int = 0  # qué pantalla está viendo, de izquierda a derecha
+    maneja_hasta: float = 0.0  # hasta cuándo puede manejar el ordenador sin volver a poner la huella
 
 
 class Movil:
@@ -89,6 +92,7 @@ class Movil:
 
     def __init__(self, avisar, voz, motor, musica, datos):
         self._avisar, self._voz, self._motor, self._musica = avisar, voz, motor, musica
+        self._mando = Mando()
         self._fichero = datos / "movil.dat"
         self._ws = self._tarea = self._sesion = self._vigia = None
         self._charlas = {}  # id → Charla
@@ -298,6 +302,7 @@ class Movil:
         charla = self._charlas.pop(movil, None)
         if charla is None:
             return
+        self._mando.soltar()
         for tarea in (charla.orden, charla.directo):
             if tarea is not None:
                 tarea.cancel()  # si estaba a punto de apagar, ya no; y la pantalla deja de salir
@@ -415,7 +420,20 @@ class Movil:
         elif que == "directo" and isinstance(n, int):
             if charla.directo is not None:
                 charla.directo.cancel()
-            charla.directo = asyncio.create_task(self._directo(charla, n)) if m.get("si") is True else None
+            charla.directo = None
+            self._mando.soltar()  # que no se quede un botón apretado a medio arrastrar
+            if m.get("si") is True:
+                cual = m.get("pantalla")
+                charla.directo = asyncio.create_task(self._directo(charla, n, cual if isinstance(cual, int) else charla.cual))
+        elif que == "manejar" and isinstance(n, int):
+            if charla.orden is not None and not charla.orden.done():
+                charla.orden.cancel()
+            charla.orden = asyncio.create_task(self._manejar(charla, n))
+        elif que == "mando":
+            vale = charla.directo is not None and not charla.directo.done() and time.monotonic() < min(charla.maneja_hasta, charla.ve_hasta)
+            if vale:  # solo sobre lo que está viendo, y con la huella de manejar puesta
+                cajas = pantalla.pantallas()
+                self._mando.ejecutar(cajas[min(charla.cual, len(cajas) - 1)], m)
         elif que == "adios":  # el móvil se ha desvinculado él solo
             await self.desvincular(b64(charla.id))
         elif que == "no":
@@ -480,7 +498,16 @@ class Movil:
         mensaje = f"batuta-huella-1\n{b64(self._yo.id)}\n{para}\n{reto}"
         return firmado(base64.b64decode(charla.movil["huella"]), mensaje.encode(), datos)
 
-    async def _directo(self, charla, n):
+    async def _manejar(self, charla, n):
+        """Manejar pide su propia huella: ver la pantalla no es lo mismo que poder tocarla."""
+        if time.monotonic() > charla.maneja_hasta:
+            if not await self._huella(charla, n, "Manejar el ordenador"):
+                await self._mandar(charla, {"t": "orden", "n": n, "paso": "fin", "texto": "Sin la huella no se puede manejar.", "hecho": [], "mal": True})
+                return
+            charla.maneja_hasta = time.monotonic() + PANTALLA
+        await self._mandar(charla, {"t": "orden", "n": n, "paso": "manejar"})
+
+    async def _directo(self, charla, n, cual=0):
         """La pantalla en directo: una vista cada vez que cambia, sin pasar de RITMO por segundo ni de lo que el
         móvil puede pintar (espera a que diga «visto»). Con la huella, como una captura, y como mucho PANTALLA s."""
 
@@ -492,17 +519,22 @@ class Movil:
                 await decir_paso("fin", texto="Sin la huella no la enseño.", hecho=[], mal=True)
                 return
             charla.ve_hasta = time.monotonic() + PANTALLA
-        antes = None
+        antes, raton_antes = None, None
         while time.monotonic() < charla.ve_hasta and self._charlas.get(charla.id) is charla:
             t = time.monotonic()
-            vista = await asyncio.to_thread(pantalla.vista, antes)
+            cajas = pantalla.pantallas()
+            charla.cual = min(max(cual, 0), len(cajas) - 1)
+            caja = cajas[charla.cual]
+            vista = await asyncio.to_thread(pantalla.vista, antes, caja)
             if vista is None:
                 await decir_paso("fin", texto="El ordenador está bloqueado.", hecho=[], mal=True)
                 return
             jpg, antes = vista
-            if jpg:
+            raton = pantalla.raton_en(caja)
+            if jpg or raton != raton_antes:  # si solo se ha movido el ratón, va sin imagen
+                raton_antes = raton
                 charla.visto.clear()
-                await decir_paso("marco", jpg)
+                await decir_paso("marco", jpg, pantallas=len(cajas), cual=charla.cual, raton=raton)
                 try:
                     await asyncio.wait_for(charla.visto.wait(), 3)
                 except TimeoutError:

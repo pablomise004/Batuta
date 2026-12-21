@@ -151,6 +151,7 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `tunel.py`: el cifrado de punta a punta con el móvil (ECDH P‑256 y AES‑GCM, con las dos claves firmando). El servidor
   de en medio solo pasa bytes.
 - `pantalla.py`: la captura y la pantalla en directo que se mandan al móvil, y si Windows está bloqueado.
+- `mando.py`: lo que se maneja desde el móvil: clics, arrastrar, la rueda y escribir.
 - `brillo.py`: el brillo de las pantallas, por WMI (portátil) y DDC/CI (monitores).
 - `raton.py`: mueve el ratón de Windows, en todos los monitores.
 - `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
@@ -179,8 +180,9 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
    aplicación de Android y el servidor están en un repositorio privado aparte.
    - Primero, órdenes habladas o escritas, con la respuesta y una captura de la pantalla. **Hecho** (falta probarlo
      con el servidor de verdad).
-   - Después, ver la pantalla en directo (**hecho**: unas 5 vistas por segundo, solo cuando cambia, por el mismo
-     túnel cifrado) y manejarla con el dedo.
+   - Después, ver la pantalla en directo y manejarla con el dedo. **Hecho**: unas 5 vistas por segundo, solo cuando
+     cambia, por el mismo túnel cifrado; se elige qué monitor; manejar (clic, botón derecho, arrastrar, rueda y
+     escribir) pide su propia huella (`mando.py`).
    - Seguridad: emparejar el móvil con un código en la pantalla, cifrado de extremo a extremo (el servidor no
      puede leer ni inventar órdenes), poder desvincularlo, y aviso en la isla mientras esté conectado.
    - Límites: el ordenador tiene que estar encendido y sin suspender, y Windows no deja ver desde una aplicación

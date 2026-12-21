@@ -6,6 +6,8 @@ import cv2
 import numpy as np
 from PIL import ImageGrab
 
+from raton import Raton, _pantallas
+
 LARGO = 1920  # píxeles del lado más largo
 
 
@@ -24,13 +26,29 @@ def bloqueada():
 DIRECTO = 1280  # en directo, más pequeña: llega antes y el móvil la amplía si hace falta
 
 
-def vista(antes=None):
+def pantallas():
+    """Los monitores, de izquierda a derecha: [(x0, y0, x1, y1)]."""
+    return sorted(_pantallas(), key=lambda p: (p[0], p[1]))
+
+
+def raton_en(caja):
+    """Dónde está el ratón dentro de esa pantalla, de 0 a 1, o None si está en otra."""
+    x, y = Raton.posicion()
+    x0, y0, x1, y1 = caja
+    if x0 <= x < x1 and y0 <= y < y1:
+        return [round((x - x0) / (x1 - x0), 4), round((y - y0) / (y1 - y0), 4)]
+    return None
+
+
+def vista(antes=None, caja=None):
     """Para la pantalla en directo: (jpg, huella), con jpg vacío si no ha cambiado desde `antes`; o None si está
-    bloqueada. La huella es la pantalla en miniatura: un cursor que parpadea no la cambia, una ventana nueva sí."""
+    bloqueada. La huella es la pantalla en miniatura: un cursor que parpadea no la cambia, una ventana nueva sí.
+    `caja` es el monitor que se ve; sin ella, el principal."""
     if bloqueada():
         return None
     try:
-        imagen = cv2.cvtColor(np.asarray(ImageGrab.grab().convert("RGB")), cv2.COLOR_RGB2BGR)
+        foto = ImageGrab.grab(bbox=caja, all_screens=True) if caja else ImageGrab.grab()
+        imagen = cv2.cvtColor(np.asarray(foto.convert("RGB")), cv2.COLOR_RGB2BGR)
     except OSError:
         return None
     alto, ancho = imagen.shape[:2]
