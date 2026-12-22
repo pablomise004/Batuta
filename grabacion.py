@@ -2,7 +2,8 @@
 
 Cada sesión es una carpeta con dos ficheros: `fotos.bin`, los recortes de la mano uno detrás de otro, y
 `datos.jsonl`, una línea por recorte con lo que estabas haciendo, dónde está en la imagen y lo que vio
-MediaPipe. No sale de tu ordenador.
+MediaPipe. La prueba guiada deja además `sucesos.jsonl`, lo que Batuta entendió en cada momento, e
+`informe.json`, cómo ha ido. No sale de tu ordenador.
 """
 
 import json
@@ -15,6 +16,8 @@ import cv2
 
 MARGEN = 0.45  # cuánto se deja alrededor de la mano: hace falta para volver a buscarla en el recorte
 LADO_MAXIMO = 480
+INFORMES = 6  # pruebas anteriores que se enseñan, para comparar
+INFORME_MAXIMO = 60_000
 ETIQUETA = re.compile(r"[a-z-]{1,40}")
 
 
@@ -22,7 +25,7 @@ class Grabadora:
     def __init__(self, carpeta):
         self.carpeta = carpeta
         self._candado = threading.Lock()  # las órdenes llegan de la página y las fotos, de la cámara
-        self._fotos = self._datos = None
+        self._fotos = self._datos = self._sucesos = self._sitio = None
         self._etiqueta = self._caja = None
         self._cuantas = 0
         self._contar()
@@ -33,12 +36,21 @@ class Grabadora:
 
     @property
     def estado(self):
-        return {"activa": self.activa, "fotos": self._cuantas, "sesiones": self._sesiones, "megas": self._megas}
+        return {"activa": self.activa, "fotos": self._cuantas, "sesiones": self._sesiones, "megas": self._megas, "informes": self._informes}
 
     def _contar(self):
         suyas = [c for c in self.carpeta.glob("*") if c.is_dir()]
         self._sesiones = len(suyas)
         self._megas = round(sum(f.stat().st_size for c in suyas for f in c.iterdir()) / 1e6)
+
+        self._informes = []
+        for c in sorted(suyas)[::-1]:
+            try:
+                self._informes.append({"fecha": c.name, **json.loads((c / "informe.json").read_text(encoding="utf-8"))["resumen"]})
+            except (OSError, ValueError, KeyError, TypeError):
+                continue  # no era una prueba guiada, o se quedó a medias
+            if len(self._informes) == INFORMES:
+                break
 
     def empezar(self):
         with self._candado:
@@ -47,11 +59,27 @@ class Grabadora:
             sitio.mkdir(parents=True, exist_ok=True)
             self._fotos = open(sitio / "fotos.bin", "wb")
             self._datos = open(sitio / "datos.jsonl", "w", encoding="utf-8")
+            self._sitio = sitio
             self._etiqueta, self._caja, self._cuantas = None, None, 0
 
     def etiquetar(self, etiqueta):
         """Lo que se está haciendo ahora. Sin etiqueta (entre paso y paso) no se guarda nada."""
         self._etiqueta = etiqueta if isinstance(etiqueta, str) and ETIQUETA.fullmatch(etiqueta) else None
+
+    def suceso(self, t, orden):
+        """Lo que Batuta ha entendido, para poder buscar luego por qué."""
+        with self._candado:
+            if not self._fotos:
+                return
+            self._sucesos = self._sucesos or open(self._sitio / "sucesos.jsonl", "w", encoding="utf-8")
+            self._sucesos.write(json.dumps({"t": round(t, 4), "etiqueta": self._etiqueta, "orden": orden}, separators=(",", ":")) + "\n")
+
+    def informe(self, datos):
+        """Cómo ha ido la prueba guiada, según la página. Solo mientras se graba."""
+        texto = json.dumps(datos, ensure_ascii=False) if isinstance(datos, dict) and isinstance(datos.get("resumen"), dict) else ""
+        with self._candado:
+            if self._fotos and 0 < len(texto) < INFORME_MAXIMO:
+                (self._sitio / "informe.json").write_text(texto, encoding="utf-8")
 
     def terminar(self):
         with self._candado:
@@ -69,7 +97,9 @@ class Grabadora:
         if self._fotos:
             self._fotos.close()
             self._datos.close()
-            self._fotos = self._datos = None
+            if self._sucesos:
+                self._sucesos.close()
+            self._fotos = self._datos = self._sucesos = None
             self._contar()
 
     def foto(self, imagen, mano, t):

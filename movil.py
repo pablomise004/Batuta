@@ -23,6 +23,7 @@ import segno
 
 import cifrado
 import pantalla
+from equipo import Equipo
 from mando import Mando
 from cerebro import Fallo
 from tunel import Identidad, Roto, Tunel, firmado, sello
@@ -34,6 +35,7 @@ PANTALLA = 300  # segundos que se puede ver la pantalla sin volver a ponerlo
 RITMO = 15  # vistas por segundo de la pantalla en directo, como mucho: solo se manda lo que ha cambiado
 EN_VUELO = 2  # vistas camino del móvil a la vez: sin esperar la ida y vuelta de cada una
 MIRAR = 2  # segundos entre vistazos al volumen
+EQUIPO_CADA = 5  # vistazos entre un estado del ordenador y otro. Con su hoja abierta en el móvil, en todos
 MAXIMO = 2 * 1024 * 1024
 FRASE = 15 * 32000  # bytes de sonido, como mucho: 15 segundos
 MUSICA = {"pausa", "siguiente", "anterior", "mezclar", "repetir", "ir", "volumen"}
@@ -87,6 +89,8 @@ class Charla:
     visto: asyncio.Event = field(default_factory=asyncio.Event)  # el móvil ha pintado otra vista
     vistos: deque = field(default_factory=deque)  # cuándo las ha ido pintando
     cual: int = 0  # qué pantalla está viendo, de izquierda a derecha
+    sin_equipo: bool = True  # aún no sabe cómo está el ordenador
+    mira: bool = False  # tiene abierta la hoja del ordenador
     maneja_hasta: float = 0.0  # hasta cuándo puede manejar el ordenador sin volver a poner la huella
 
 
@@ -96,6 +100,7 @@ class Movil:
     def __init__(self, avisar, voz, motor, musica, datos):
         self._avisar, self._voz, self._motor, self._musica = avisar, voz, motor, musica
         self._mando = Mando()
+        self._equipo = Equipo()
         self._fichero = datos / "movil.dat"
         self._ws = self._tarea = self._sesion = self._vigia = None
         self._charlas = {}  # id → Charla
@@ -383,15 +388,30 @@ class Movil:
         return {"volumen": None if self._volumen is None else round(self._volumen, 2), "camara": self._motor.encendido, "bloqueado": pantalla.bloqueada(), "groq": self._voz.estado["clave"]}
 
     async def _vigilar(self):
-        antes = self._cambia()
+        antes, vez = self._cambia(), 0
         while True:
-            await asyncio.sleep(MIRAR)
+            await asyncio.sleep(MIRAR if vez else 0.5)  # el primero, pronto: el procesador y la red se miden entre dos vistazos
+            vez += 1
+            if self._emparejadas():
+                await self._contar_equipo([c for c in self._emparejadas() if c.mira or c.sin_equipo or vez % EQUIPO_CADA == 0])
             self._volumen = await asyncio.to_thread(self._voz.leer)
             ahora = self._cambia()
             if ahora != antes:
                 antes = ahora
                 for charla in self._emparejadas():
                     await self._mandar(charla, {"t": "estado", "nombre": socket.gethostname(), **ahora})
+
+    async def _contar_equipo(self, charlas):
+        """Batería, red, procesador… Si algo no se puede leer, el móvil se queda sin ello y ya está."""
+        if not charlas:
+            return
+        try:
+            equipo = await asyncio.to_thread(self._equipo.leer)
+        except (OSError, ValueError):
+            return
+        for charla in charlas:
+            charla.sin_equipo = False
+            await self._mandar(charla, {"t": "equipo", **equipo})
 
     def _emparejadas(self):
         return [c for c in self._charlas.values() if c.movil]
@@ -418,6 +438,10 @@ class Movil:
             await asyncio.to_thread(self._voz.poner, self._volumen)
         elif que == "firma" and n in charla.firmas and not charla.firmas[n].done():
             charla.firmas[n].set_result(m.get("firma"))
+        elif que == "equipo":
+            charla.mira = m.get("si") is True
+            if charla.mira:
+                await self._contar_equipo([charla])
         elif que == "visto":
             charla.vistos.append(time.monotonic())
             charla.visto.set()

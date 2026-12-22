@@ -18,7 +18,7 @@ OYEN = ("whisper-large-v3-turbo", "whisper-large-v3")
 PIENSAN = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
 
 # Solo nombres sueltos, para que los escriba bien. Con «Oye Windows» aquí, lo oiría donde no está
-NOMBRES = "Windows, Groq, Chrome, YouTube, Spotify, WhatsApp, Batuta."
+NOMBRES = "Claude, Windows, Groq, Chrome, YouTube, Spotify, WhatsApp, Discord, ChatGPT, Batuta, Claude."
 DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 MESES = (
     "enero",
@@ -38,8 +38,9 @@ MESES = (
 ESQUEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["respuesta", "acciones"],
+    "required": ["conmigo", "respuesta", "acciones"],
     "properties": {
+        "conmigo": {"type": "boolean"},
         "respuesta": {"type": "string"},
         "acciones": {
             "type": "array",
@@ -78,13 +79,22 @@ def cuentas(quedan):
     )
 
 
-def instrucciones(ahora, quedan={}):
+SEGUIDO = """
+Esta última frase la has oído justo después de contestar, SIN que te vuelvan a llamar. Puede ser la persona que sigue
+hablando contigo, o puede ser un vídeo, la tele, una canción u otra gente. Pon «conmigo» en false, sin respuesta ni
+acciones, si suena a narración, a anuncio, a diálogo entre otros, a despedida de vídeo («gracias por ver el vídeo»,
+«suscríbete»), a un trozo suelto sin relación con lo que hablabais, o si dudas. Ponlo en true si es una orden, una
+pregunta o una respuesta que encaja con vuestra charla."""
+
+
+def instrucciones(ahora, quedan={}, seguido=False):
     hora = f"{DIAS[ahora.weekday()]} {ahora.day} de {MESES[ahora.month - 1]} de {ahora.year}, {ahora:%H:%M}"
     lista = "\n".join(f"- {que}: {para}" for que, para in ordenes.QUE_HACE.items())
     return f"""Eres Batuta, el asistente de voz de un ordenador con Windows 11. Es {hora}.
 
 Te llega lo que ha dicho la persona, pasado a texto: puede tener alguna palabra mal oída.
 
+«conmigo» dice si te hablan a ti. Casi siempre true.
 «respuesta» se lee en voz alta: español de España, natural y directo, sin listas, símbolos, asteriscos ni emojis.
 Normalmente una o dos frases. Si pide que expliques, cuentes o enumeres algo, alárgate lo que haga falta (hasta unas
 diez frases), en prosa hablada: «puedo abrir programas, buscar en Google…», nunca con guiones ni números de lista.
@@ -95,10 +105,12 @@ Deja en "" o 0 los campos que no uses.
 - Si pide abrir una página o buscar algo, usa una sola acción web o buscar, sin abrir antes el navegador. Si nombra un navegador, va en «donde» de web; en buscar, «donde» es el sitio.
 - Con acciones, la respuesta es muy corta: «Abriendo YouTube».
 - No preguntes si está seguro de apagar o cerrar: eso ya lo pregunta la aplicación.
+- La persona usa mucho Claude, un programa. El que pasa la voz a texto lo escribe mal: Claudia, Cloud, Claudio, Clod, Klaus… Si habla de abrir, cerrar, mover o minimizar algo así, es «Claude».
+- Si solo quiere que te calles o que dejes de escuchar, usa callar, con la respuesta vacía. «Para» o «pausa» hablando de música o de un vídeo es musica.
 - Nunca digas que has hecho algo que no está en la lista. Si no se puede, dilo.
 - No tienes internet: para el tiempo, las noticias, precios o resultados, busca en Google con la acción buscar.
 - {cuentas(quedan)} Dilo solo si lo pregunta.
-- Si lo que llega no tiene sentido o no va contigo, di que no lo has entendido y no hagas nada."""
+- Si lo que llega no tiene sentido o no va contigo, di que no lo has entendido y no hagas nada.{SEGUIDO if seguido else ""}"""
 
 
 def en_wav(sonido):
@@ -241,9 +253,11 @@ class Cerebro:
         datos = await self._con_alguno(OYEN, "/audio/transcriptions", cuerpo)
         return str(datos.get("text", "")).strip()
 
-    async def pensar(self, frase, antes=()):
-        """`antes` son las últimas (frase, respuesta). Devuelve qué decir y la lista de acciones."""
-        mensajes = [{"role": "system", "content": instrucciones(datetime.now(), self.ahora_juntas())}]
+    async def pensar(self, frase, antes=(), seguido=False):
+        """`antes` son las últimas (frase, respuesta). Devuelve qué decir y la lista de acciones.
+
+        `seguido`: nadie le ha llamado para decir esto. Si parece que no iba con él, qué decir es None."""
+        mensajes = [{"role": "system", "content": instrucciones(datetime.now(), self.ahora_juntas(), seguido)}]
         for suya, mia in antes:
             mensajes += [{"role": "user", "content": suya}, {"role": "assistant", "content": mia}]
         mensajes.append({"role": "user", "content": frase})
@@ -271,7 +285,9 @@ class Cerebro:
             raise Fallo("No he entendido la respuesta de Groq. Prueba otra vez.") from None
         if not isinstance(respuesta, str) or not isinstance(acciones, list):
             raise Fallo("No he entendido la respuesta de Groq. Prueba otra vez.")
-        return respuesta.strip()[:600], [a for a in acciones if isinstance(a, dict)][: ordenes.MUCHAS]
+        if seguido and dicho.get("conmigo") is False:
+            return None, []
+        return respuesta.strip()[:1500], [a for a in acciones if isinstance(a, dict)][: ordenes.MUCHAS]
 
     async def cerrar(self):
         if self._sesion is not None:

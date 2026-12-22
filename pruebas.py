@@ -1,6 +1,10 @@
 """Pruebas de la parte de gestos, sin cámara ni ratón:  python pruebas.py"""
 
 import asyncio
+import ctypes
+import json
+import subprocess
+import shutil
 import base64
 import io
 import tempfile
@@ -8,7 +12,7 @@ import types
 import unittest
 from hashlib import sha256
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
@@ -18,6 +22,8 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import cifrado
+import colocar
+import equipo
 import mando
 import voz as voz_mod
 import movil
@@ -201,37 +207,54 @@ class Ordenes(unittest.TestCase):
             ordenes += o
         return [o[1] for o in ordenes if o[0] == "girar"], t
 
-    def test_pasadas_con_los_dedos(self):
-        """Bajarlos y volver, varias veces: solo baja. La vuelta no deshace lo bajado."""
-        for segundos in (0.1, 0.15, 0.25):
+    def test_arriba_sube_abajo_baja_y_cuanto_mas_mas_rapido(self):
+        """dedos(): 0 hacia arriba, 90 hacia la cámara, 180 hacia abajo."""
+        va = {}
+        for angulo in (20, 50, 90, 125, 155):
             c = Control()
-            _, t = pasar(c, dedos(60), 0, 0.5)
-            for _ in range(4):
-                baja, t = self.mover_dedos(c, 60, 115, t, segundos)
-                quietos, t = self.mover_dedos(c, 115, 115, t, 0.1)
-                vuelve, t = self.mover_dedos(c, 115, 60, t, segundos)
-                espera, t = self.mover_dedos(c, 60, 60, t, 0.3)
-                todo = baja + quietos + vuelve + espera
-                self.assertTrue(todo and max(todo) < 0, (segundos, todo))
+            _, t = pasar(c, dedos(90), 0, 0.5)
+            _, t = self.mover_dedos(c, 90, angulo, t, 0.3)
+            pasar(c, dedos(angulo), t, 0.6)
+            va[angulo] = c.velocidad_scroll
+        self.assertGreater(va[20], va[50] * 1.5)
+        self.assertGreater(va[50], 0)
+        self.assertEqual(va[90], 0)
+        self.assertLess(va[125], 0)
+        self.assertLess(va[155], va[125] * 1.5)
 
-    def test_scroll_en_los_dos_sentidos_y_parar(self):
+    def test_al_volver_al_centro_frena_y_no_rebota(self):
+        for lejos, pasado in ((20, 110), (160, 70)):  # la mano se pasa un poco de largo
+            c = Control()
+            _, t = pasar(c, dedos(90), 0, 0.5)
+            _, t = self.mover_dedos(c, 90, lejos, t, 0.2)
+            va, t = self.mover_dedos(c, lejos, lejos, t, 0.6)
+            vuelve, t = self.mover_dedos(c, lejos, pasado, t, 0.25)
+            queda, t = self.mover_dedos(c, pasado, pasado, t, 0.4)
+            self.assertLess(abs(sum(vuelve)), 2, vuelve)
+            self.assertEqual(queda, [])
+            self.assertGreater(abs(sum(va)), 8)
+
+    def test_mover_la_mano_entera_no_hace_scroll(self):
+        for hasta in (0.2, -0.2):
+            c = Control()
+            _, t = pasar(c, dedos(90), 0, 0.5)
+            o, t = self.mover_la_mano(c, 0, hasta, t, 0.3)
+            self.assertEqual(o, [])
+
+    def test_viniendo_de_senalar_no_baja_hasta_que_los_mueves(self):
         c = Control()
-        _, t = pasar(c, dedos(60), 0, 0.5)
-        sube, t = self.mover_dedos(c, 60, 10, t, 0.15)
-        self.assertTrue(sube and min(sube) > 0)
-        self.mover_dedos(c, 10, 60, t, 0.3)
-        parado, t = self.mover_dedos(c, 60, 60, t + 0.3, 0.5)
-        self.assertEqual(parado, [])
-        baja, t = self.mover_dedos(c, 60, 115, t, 0.15)
-        self.assertTrue(baja and max(baja) < 0)
+        _, t = pasar(c, dedos(115), 0, 1)  # señalando, los dedos ya caen un poco
+        self.assertEqual((c.situacion, c.velocidad_scroll), ("scroll", 0))
+        o, t = self.mover_dedos(c, 115, 135, t, 0.3)
+        self.assertLess(sum(o), 0)
 
     def test_colocar_los_dedos_no_hace_scroll(self):
         c, ordenes, t = Control(), [], 0.0
         _, t = pasar(c, mano(("indice",)), 0, 0.5)
         for i in range(8):  # la mano aún sube mientras estira el segundo dedo
-            o, t = pasar(c, mano(("indice", "corazon"), dy=-0.01 * i), t, 1 / 30)
+            o, t = pasar(c, dedos(75, dy=-0.01 * i), t, 1 / 30)
             ordenes += o
-        o, t = pasar(c, mano(("indice", "corazon"), dy=-0.07), t, 0.5)
+        o, t = pasar(c, dedos(80, dy=-0.07), t, 0.5)
         self.assertEqual(sin_mover(ordenes + o), [])
 
     def test_volver_a_apuntar_no_hace_scroll(self):
@@ -244,41 +267,14 @@ class Ordenes(unittest.TestCase):
             p[5:9] = np.array(dedos(50)["puntos"])[5:9]
             o, t = pasar(c, analizar([tuple(q) for q in p], 1000, 1000), t, 1 / 30)
             ordenes += o
-        self.assertEqual(sin_mover(ordenes), [])
+        self.assertLess(sum(abs(o[1]) for o in sin_mover(ordenes)), 1)
 
     def mover_la_mano(self, c, desde, hasta, t, segundos):
         ordenes, n = [], round(segundos * 30)
         for i in range(1, n + 1):
-            o, t = pasar(c, dedos(60, dy=-(desde + (hasta - desde) * i / n)), t, 1 / 30)
+            o, t = pasar(c, dedos(90, dy=-(desde + (hasta - desde) * i / n)), t, 1 / 30)
             ordenes += o
         return [o[1] for o in ordenes if o[0] == "girar"], t
-
-    def test_scroll_con_la_mano_entera(self):
-        """Bajar, dejarla ahí y, de un tirón, subir."""
-        for segundos in (0.2, 0.3):
-            c = Control()
-            _, t = pasar(c, dedos(60), 0, 0.5)
-            baja, t = self.mover_la_mano(c, 0, -0.25, t, segundos)
-            sigue, t = self.mover_la_mano(c, -0.25, -0.25, t, 1)
-            sube, t = self.mover_la_mano(c, -0.25, 0.2, t, segundos)
-            arriba, t = self.mover_la_mano(c, 0.2, 0.2, t, 1)
-            self.assertTrue(max(baja + sigue) < 0 and sum(sigue) < -8, (segundos, sigue))
-            self.assertTrue(min(arriba) > 0 and sum(arriba) > 8, (segundos, arriba))
-            vuelve, t = self.mover_la_mano(c, 0.2, 0, t, segundos)
-            parado, t = self.mover_la_mano(c, 0, 0, t, 0.5)
-            self.assertEqual(parado, [])
-
-    def test_un_video_y_volver_despacio(self):
-        """Como se mueve una mano real: de golpe, y vuelta lenta que se pasa de donde empezó."""
-        c = Control()
-        _, t = pasar(c, dedos(60), 0, 0.5)
-        for _ in range(3):
-            video, t = self.mover_la_mano(c, 0, 0.3, t, 0.25)
-            vuelta, t = self.mover_la_mano(c, 0.3, -0.12, t, 1.6)
-            espera, t = self.mover_la_mano(c, -0.12, 0, t, 0.8)
-            self.assertTrue(2 < sum(video) < 8, video)
-            self.assertLess(abs(sum(vuelta)), 1, vuelta)
-            self.assertEqual(espera, [])
 
     def test_cerrar_el_puno_no_hace_scroll(self):
         """Al doblarse, las puntas caen tan deprisa como al deslizar."""
@@ -288,34 +284,7 @@ class Ordenes(unittest.TestCase):
         for k in np.linspace(0, 1, 7):
             o, t = pasar(c, analizar([tuple(q) for q in (1 - k) * a + k * b], 1000, 1000), t, 1 / 30)
             ordenes += o
-        self.assertLess(sum(abs(o[1]) for o in ordenes if o[0] == "girar"), 1)
-
-    def test_colocarse_despacio_no_hace_scroll(self):
-        for hasta in (0.2, -0.2):
-            c = Control()
-            _, t = pasar(c, dedos(60), 0, 0.5)
-            o, t = self.mover_la_mano(c, 0, hasta, t, 1.2)
-            self.assertEqual(o, [])
-
-    def test_un_movimiento_corto_no_sigue_solo(self):
-        """Para leer: avanza unas líneas y se queda ahí aunque no vuelvas."""
-        c = Control()
-        _, t = pasar(c, dedos(60), 0, 0.5)
-        poco, t = self.mover_la_mano(c, 0, 0.1, t, 0.15)
-        quieta, t = self.mover_la_mano(c, 0.1, 0.1, t, 1)
-        self.assertTrue(0.5 < sum(poco) + sum(quieta) < 3, (poco, quieta))
-        self.assertEqual(quieta[10:], [])
-
-    def test_si_paras_a_medio_volver_desde_ahi_sube_y_baja(self):
-        for hacia in (1, -1):
-            c = Control()
-            _, t = pasar(c, dedos(60), 0, 0.5)
-            _, t = self.mover_la_mano(c, 0, -0.3, t, 0.2)
-            _, t = self.mover_la_mano(c, -0.3, -0.15, t, 0.2)
-            quieto, t = self.mover_la_mano(c, -0.15, -0.15, t, 0.6)
-            self.assertEqual(quieto, [])
-            o, t = self.mover_la_mano(c, -0.15, -0.15 + hacia * 0.15, t, 0.15)
-            self.assertTrue(o and all(x * hacia > 0 for x in o), (hacia, o))
+        self.assertLess(sum(abs(o[1]) for o in ordenes if o[0] == "girar"), 1.5)  # iba a 20 líneas por segundo
 
     def test_los_dedos_caidos_ni_pausan_ni_salen_del_scroll(self):
         c = Control()
@@ -330,7 +299,7 @@ class Ordenes(unittest.TestCase):
         roce["pinzas"] = {"menique": 1.0, "indice": 0.15, "corazon": 0.1, "anular": 0.5}
         a, t = pasar(c, roce, t, 0.5)
         b, t = pasar(c, mano(pinza="corazon"), t, 0.3)  # al cerrar la mano después
-        self.assertEqual(sin_mover(a + b), [])
+        self.assertEqual({o[0] for o in sin_mover(a + b)} - {"girar"}, set())
 
     def test_el_pulgar_apoyado_no_hace_clic(self):
         c = Control()
@@ -721,13 +690,13 @@ class DatosReales(unittest.TestCase):
         b, t = pasar(c, mano(("indice",)), t, 0.3)
         self.assertEqual(sin_mover(a + b), [("clic", "izquierdo")])
 
-    def test_scroll_como_el_movil_va_al_reves(self):
+    def test_se_puede_poner_al_reves(self):
         girado = {}
-        for movil in (False, True):
-            c = Control(como_el_movil=movil)
+        for al_reves in (False, True):
+            c = Control(al_reves=al_reves)
             _, t = pasar(c, dedos(40), 0, 0.8)
-            a, _ = pasar(c, dedos(90), t, 0.8)
-            girado[movil] = sum(o[1] for o in a if o[0] == "girar")
+            a, _ = pasar(c, dedos(150), t, 0.8)
+            girado[al_reves] = sum(o[1] for o in a if o[0] == "girar")
         self.assertLess(girado[False], -1)
         self.assertAlmostEqual(girado[True], -girado[False])
 
@@ -844,9 +813,9 @@ class PerderLaManoUnMomento(unittest.TestCase):
     def test_el_scroll_sigue_al_volver(self):
         dos = ("indice", "corazon")
         _, t = self.ver(0, 0.8, mano(dos))
-        _, t = self.ver(t, 0.3, dedos(80))
+        _, t = self.ver(t, 0.3, dedos(140))
         o, t = self.ver(t, 0.3)
-        a, t = self.ver(t, 0.3, dedos(80))
+        a, t = self.ver(t, 0.3, dedos(140))
         self.assertEqual(o, [])
         self.assertLess(sum(x[1] for x in a if x[0] == "girar"), 0)
 
@@ -887,6 +856,74 @@ class Grabar(unittest.TestCase):
             self.assertEqual(g.estado["sesiones"], 1)
             g.borrar()
             self.assertEqual((g.estado["sesiones"], list(g.carpeta.iterdir())), (0, []))
+
+    def test_la_prueba_guiada_deja_lo_que_entendio_y_como_ha_ido(self):
+        with tempfile.TemporaryDirectory() as sitio:
+            g = Grabadora(Path(sitio) / "grabaciones")
+            g.informe({"resumen": {"falsos": 9}})  # sin grabar no guarda nada
+            g.empezar()
+            g.etiquetar("prueba-clic")
+            g.suceso(1.23456, ("clic", "izquierdo"))
+            for malo in ("texto", {}, {"resumen": 3}, {"resumen": {}, "relleno": "x" * 70_000}):
+                g.informe(malo)
+            self.assertEqual([f.name for f in next(g.carpeta.iterdir()).glob("informe*")], [])
+            g.informe({"resumen": {"falsos": 2}})
+            g.terminar()
+            sesion = next(g.carpeta.iterdir())
+            self.assertEqual(json.loads((sesion / "sucesos.jsonl").read_text()), {"t": 1.2346, "etiqueta": "prueba-clic", "orden": ["clic", "izquierdo"]})
+            self.assertEqual(g.estado["informes"], [{"fecha": sesion.name, "falsos": 2}])
+
+    def test_en_la_prueba_guiada_el_cursor_va_pero_no_se_pulsa_nada(self):
+        import motor
+
+        m = motor.Motor(lambda *_: None)
+        enviado = []
+        m._raton._enviar = lambda banderas, *a, **k: enviado.append(banderas) or True
+        m._encendida.set()
+        m.probar(True)
+        self.assertTrue(m._raton_activo)
+        ordenes = [("mover", 5, 5), ("clic", "izquierdo"), ("doble", "izquierdo"), ("pulsar", "izquierdo"), ("soltar", "izquierdo"), ("girar", -3.5), ("girar", 1.0), ("volumen", 0.25)]
+        m._control.perilla = True
+        m._aplicar(ordenes, 1.0)
+        m._raton.ejecutar(("mover", 10, 10))
+        self.assertEqual(enviado, [0x0001 | 0x8000 | 0x4000])  # solo el movimiento
+        self.assertEqual([s["que"] for s in m._prueba.sucesos], ["clic", "doble", "pulsar", "soltar"])
+        self.assertEqual((m._prueba.girado, m._volumen.va), (-2.5, 0.75))
+        m._raton_activo = False  # como con F8: al acabar no vuelve a encenderse solo
+        m._antes_de_probar = True
+        m.probar(False)
+        self.assertEqual((m._raton_activo, m._raton.de_mentira, m._prueba), (False, False, None))
+        m._control.perilla = False
+        m._aplicar([], 2.0)
+        self.assertEqual(type(m._volumen).__name__, "Volumen")
+
+    def test_el_informe_cuenta_y_aconseja(self):
+        if not shutil.which("node"):
+            self.skipTest("hace falta node")
+        guion = """
+const { hacerInforme } = require(process.argv[1]);
+const base = { x: .6, y: .5, palma: .28, ancha: .6 };
+const d = (m = {}, mas = {}) => ({ pasos: [{ que: "izquierdo", bien: true, segundos: 2 }], falsos: [], confundidos: [], muestras: Array(100).fill({ ...base, ...m }), perdidas: { abajo: 0, arriba: 0, izquierda: 0, derecha: 0, medio: 0 },
+  luz: Array(100).fill(120), fps: Array(100).fill(30), cara: [], saltos: 0, pasadas: 0, ajustes: { firmeza: .6, scroll: 1 }, ...mas });
+const clic = { que: "izquierdo", paso: "llegar" }, mal = { que: "derecho", bien: false, segundos: 14 };
+const casos = [d(), d({ y: .8 }), d({ arriba: true }), d({ x: .9 }), d({ palma: .5 }), d({ ancha: .3 }), d({}, { luz: Array(100).fill(30) }), d({}, { cara: Array(100).fill(.9) }),
+  d({}, { falsos: [clic, clic, clic, { que: "scroll", paso: "llegar" }] }), d({}, { pasos: [mal, mal, mal] }), d({}, { pasadas: 3 })];
+console.log(JSON.stringify(casos.map((c) => { const i = hacerInforme(c); return [i.resumen.falsos, i.consejos.length, i.consejos[0].texto.slice(0, 34), i.consejos[0].ajuste ?? null]; })));
+"""
+        sale = subprocess.run(["node", "-e", guion, str(Path(__file__).parent / "web" / "informe.js")], capture_output=True, encoding="utf8", check=True).stdout
+        self.assertEqual([[f, n, t, a] for f, n, t, a in json.loads(sale)], [
+            [0, 1, "La cámara está bien puesta y no ha", None],
+            [0, 1, "La cámara mira demasiado hacia arr", None],
+            [0, 1, "La cámara mira demasiado hacia aba", None],
+            [0, 1, "La mano se te sale por la derecha.", None],
+            [0, 1, "Tienes la mano muy cerca de la cám", None],
+            [0, 1, "La cámara te ve la mano de canto. ", None],
+            [0, 1, "Hay poca luz, y a oscuras se inven", None],
+            [0, 1, "Estás muy a un lado de la cámara. ", None],
+            [3, 1, "Te salen clics sin querer. Con más", {"firmeza": 0.75}],
+            [0, 1, "Le cuesta ver tus clics. Con menos", {"firmeza": 0.45}],
+            [0, 1, "Con el scroll te pasas de largo. U", {"scroll": 0.75}],
+        ])
 
 
 class CambioDeBuscador(unittest.TestCase):
@@ -1147,6 +1184,8 @@ class MandosDeMentira:
     def leer(self):
         return self.nivel
 
+    suena = leer
+
 
 class OrdenesHabladas(unittest.TestCase):
     def setUp(self):
@@ -1229,6 +1268,63 @@ class OrdenesHabladas(unittest.TestCase):
         lista = ["Google Chrome", "Chrome Remote Desktop", "Word", "Calculadora", "Visual Studio Code"]
         for dice, es in (("Chrome", "Google Chrome"), ("la calculadora", "Calculadora"), ("vs code", "Visual Studio Code"), ("Photoshop", None), ("", None)):
             self.assertEqual(ordenes.mas_parecido(dice, lista), es)
+
+
+    def test_claude_suena_a_muchas_cosas(self):
+        lista = ["Claude", "Clash Royale", "Google Chrome", "ChatGPT"]
+        for dice in ("Claude", "Claudia", "Cloud", "Clod", "claud", "Klaus"):
+            self.assertEqual(ordenes.mas_parecido(dice, lista), "Claude", dice)
+        self.assertEqual(ordenes.mas_parecido("Cloud", ["Claude", "Cloud"]), "Cloud")  # si hay uno que se llama así
+
+    VENTANAS = [(1, "batuta", "Batuta"), (2, "claude", "Claude"), (3, "chrome", "Vídeo - YouTube - Google Chrome"), (4, "chrome", "Correo - Google Chrome"), (5, "explorer", "Program Manager"), (6, "explorer", "Descargas - Explorador de archivos")]
+    GRANDE = {"id": 10, "todo": (-1920, 0, 0, 1080), "libre": (-1920, 0, 0, 1032), "principal": False, "ancho": 24}
+    CHICA = {"id": 20, "todo": (0, 0, 1920, 1080), "libre": (0, 0, 1920, 1020), "principal": True, "ancho": 14}
+
+    def test_minimiza_por_el_programa_o_por_la_pagina(self):
+        for dice, cuales in (("Cloud", [2]), ("YouTube", [3]), ("Chrome", [3, 4]), ("explorador de archivos", [6]), ("", [2])):
+            fuera = []
+            with patch.object(ordenes, "ventanas", return_value=self.VENTANAS), patch.object(colocar, "minimizar", fuera.append), \
+                    patch.object(colocar, "delante", return_value=1), patch.object(colocar, "minimizada", return_value=False):
+                self.hacer("minimizar", dice)
+            self.assertEqual(fuera, cuales, dice)
+        with patch.object(ordenes, "ventanas", return_value=self.VENTANAS), self.assertRaises(ordenes.NoPuedo):
+            self.hacer("minimizar", "Photoshop")
+
+    def test_lleva_la_ventana_a_la_pantalla_que_dices(self):
+        lista = [self.GRANDE, self.CHICA]
+        for donde, es in (("pantalla grande", 10), ("pequeña", 20), ("principal", 20), ("secundaria", 10), ("izquierda", 10), ("derecha", 20), ("otra", 10), ("", 10)):
+            self.assertEqual(colocar.elegir(ordenes.llano(donde), lista, 20)["id"], es, donde)
+        with patch.object(colocar, "monitores", return_value=[self.CHICA]), self.assertRaises(ordenes.NoPuedo):
+            self.hacer("mover_ventana", "Claude", "grande")
+
+    def test_al_cambiar_de_pantalla_la_ventana_cabe_y_queda_en_el_mismo_sitio(self):
+        de, a = (0, 0, 1920, 1020), (-1280, 0, 0, 700)
+        self.assertEqual(colocar.recolocar((1420, 520, 1920, 1020), de, a), (-500, 200, 500, 500))  # pegada a la esquina, sigue pegada
+        self.assertEqual(colocar.recolocar((0, 0, 1920, 1020), de, a), (-1280, 0, 1280, 700))
+
+
+class ComoEstaElEquipo(unittest.TestCase):
+    def test_la_bateria_dice_lo_que_queda_o_lo_que_tarda(self):
+        leer = equipo.leer_bateria
+        self.assertEqual(leer(50, False, False, 7200, 30_000, 60_000, -15_000)["minutos"], 120)
+        self.assertEqual(leer(50, False, False, None, 30_000, 60_000, -15_000)["minutos"], 120)  # Windows aún no lo sabe
+        self.assertEqual(leer(50, True, True, None, 30_000, 60_000, 45_000)["minutos"], 40)
+        self.assertEqual(leer(80, True, False, None, 48_000, 60_000, 0), {"nivel": 80, "enchufado": True, "carga": False, "minutos": None, "vatios": None})
+        self.assertIsNone(leer(50, False, False, None, 30_000, 60_000, -2**31)["vatios"])  # así dice que no lo sabe
+
+    def test_el_wifi_en_cualquier_idioma(self):
+        es = "    Estado                 : conectado\n    SSID                   : Mi casa: 5G \n    AP BSSID               : aa:bb\n    Banda                  : 5 GHz\n    Señal                  : 75%\n"
+        self.assertEqual(equipo.leer_wifi(es), {"nombre": "Mi casa: 5G", "senal": 75, "banda": "5"})
+        self.assertEqual(equipo.leer_wifi("  SSID : Bar\n  Band : 2.4 GHz\n  Signal : 100% \n"), {"nombre": "Bar", "senal": 100, "banda": "2.4"})
+        self.assertIsNone(equipo.leer_wifi("There is no wireless interface"))
+
+    def test_leerlo_de_verdad(self):
+        self.assertEqual(ctypes.sizeof(equipo.Tarjeta), 1352)  # lo que mide MIB_IF_ROW2
+        e = equipo.Equipo()
+        e.leer()
+        d = e.leer()
+        self.assertTrue(0 < d["memoria"]["usa"] < d["memoria"]["total"] and 0 < d["disco"]["usa"] < d["disco"]["total"])
+        self.assertNotIn("titulo", json.dumps(d))
 
 
 class ConsultasDeGroq(unittest.TestCase):
@@ -1358,7 +1454,7 @@ class Hablar(unittest.TestCase):
         async def prueba(voz, sonar):
             pedidos = []
 
-            async def pensar(pide, antes):
+            async def pensar(pide, antes, seguido=False):
                 pedidos.append(pide)
                 return ("Bien, ¿y tú?" if len(pedidos) == 1 else "Me alegro."), []
 
@@ -1367,7 +1463,7 @@ class Hablar(unittest.TestCase):
 
             async def dejar_pasar():
                 for _ in range(50):
-                    await asyncio.sleep(0)
+                    await asyncio.sleep(0.002)
 
             voz._cerebro.pensar, voz._contestar = pensar, contestar
             voz._cerebro.dice = "Oye Windows, ¿qué tal?"
@@ -1395,7 +1491,7 @@ class Hablar(unittest.TestCase):
 
     def test_tras_hacer_algo_tambien_sigue_escuchando(self):
         async def prueba(voz, sonar):
-            async def pensar(pide, antes):
+            async def pensar(pide, antes, seguido=False):
                 return "", [{"que": "volumen", "valor": 0.5}]
 
             async def contestar(*_):
@@ -1410,9 +1506,72 @@ class Hablar(unittest.TestCase):
             voz._empezar_charla(desde, voz._sonido.oidas, sola=False)
             await sonar(1.5, 30)
             for _ in range(50):
-                await asyncio.sleep(0)
+                await asyncio.sleep(0.002)
             self.assertEqual((voz.estado["que"], voz.estado.get("sigue")), ("oyendo", True))  # «¿y el Barça?» sin volver a llamarle
             self.assertEqual(voz.estado["charla"][0]["tu"], "volumen a la mitad")
+
+        self.con_voz(prueba)
+
+    def test_solo_si_es_lo_unico_que_dices_se_calla(self):
+        for dicho in ("Cállate.", "Vale, cállate ya", "Para, para", "Párate", "Déjalo, gracias", "Oye Windows, cállate", "no te hablo a ti", "Basta ya, por favor", "nada más, gracias"):
+            self.assertTrue(ordenes.es_parar(dicho), dicho)
+        for dicho in ("Para la música", "Espera un momento y abre Chrome", "Pausa", "vale", "no", "gracias", "ya he llegado", "", "Cállate y abre Spotify"):
+            self.assertFalse(ordenes.es_parar(dicho), dicho)
+        # Recién llamado, «para» puede ser para la música
+        self.assertFalse(ordenes.es_parar("para", seguido=False))
+        self.assertTrue(ordenes.es_parar("cállate", seguido=False))
+
+    def test_un_video_tras_contestar_acaba_la_charla(self):
+        """`pensar` dice que no iba con él: ni contesta, ni hace nada, ni lo recuerda. Y con «cállate», ni pregunta."""
+        for dicho, piensa in (("y no olvidéis suscribiros al canal", 2), ("cállate", 1)):
+            async def prueba(voz, sonar):
+                pedidos, contestado = [], []
+
+                async def pensar(pide, antes, seguido=False):
+                    pedidos.append(seguido)
+                    return (None if seguido else "Son las tres."), []
+
+                async def contestar(texto, *_):
+                    contestado.append(texto)
+
+                voz._cerebro.pensar, voz._contestar = pensar, contestar
+                voz._cerebro.dice = "Oye Windows, ¿qué hora es?"
+                await sonar(3, 30)
+                desde = voz._sonido.oidas
+                await sonar(1, 3000)
+                voz._empezar_charla(desde, voz._sonido.oidas, sola=False)
+                await sonar(1.5, 30)
+                for _ in range(50):
+                    await asyncio.sleep(0.002)
+                voz._cerebro.dice = dicho
+                await sonar(1, 3000)
+                await sonar(1.5, 30)
+                for _ in range(50):
+                    await asyncio.sleep(0.002)
+                self.assertEqual((voz.estado["que"], len(pedidos), contestado, len(voz._antes)), ("espera", piensa, ["Son las tres."], 1))
+
+            self.con_voz(prueba)
+
+    def test_un_fondo_mas_bajo_que_tu_no_alarga_la_frase(self):
+        async def prueba(voz, sonar):
+            await sonar(3, 30)
+            aqui = voz._sonido.oidas
+            frase = asyncio.create_task(voz._frase(aqui, aqui, sola=True))
+            await sonar(0.3, 30)
+            await sonar(1.5, 4000)
+            await sonar(1.2, 400)  # el vídeo, 20 dB por debajo, no se calla
+            self.assertTrue(frase.done())
+
+        self.con_voz(prueba)
+
+    def test_callate_lo_para_en_el_acto(self):
+        async def prueba(voz, sonar):
+            for que in ("hablando", "pensando", "oyendo"):
+                voz._charla = asyncio.create_task(asyncio.sleep(60))
+                voz._poner(que)
+                voz._oye(["calla", "0.8", "0.5", "1.0"], 0)
+                await asyncio.sleep(0)
+                self.assertEqual((voz.estado["que"], voz._charla.cancelled()), ("espera", True))
 
         self.con_voz(prueba)
 
@@ -1436,6 +1595,30 @@ class Hablar(unittest.TestCase):
             v._poner(0.0)
             v._poner(0.2)
         self.assertEqual(llamadas, [(7, 0.0), (14, True), (7, 0.2), (14, False)])
+
+    def test_si_esta_silenciado_al_llamarle_sigue_silenciado(self):
+        import volumen
+
+        for callado in (True, False):
+            v = volumen.Volumen()
+
+            def abrir(v=v):
+                v._mando, v.nivel = object(), 0.6
+
+            def llamar(_o, i, _t, *a, callado=callado):
+                if i == 15:
+                    a[0]._obj.value = callado
+
+            puestos = []
+
+            async def prueba(voz, _sonar, v=v, puestos=puestos):
+                voz._volumen = v
+                await voz._bajar_sonido()
+                await voz._subir_sonido()
+
+            with patch.object(volumen, "_llamar", llamar), patch.object(v, "abrir", abrir), patch.object(v, "_poner", puestos.append):
+                self.con_voz(prueba)
+            self.assertEqual(puestos == [], callado)
 
     def test_una_respuesta_larga_se_dice_entera_por_trozos(self):
         trozos = voz_mod.partir("Puedo abrir programas. " * 30)
@@ -1614,7 +1797,7 @@ class DesdeElMovil(unittest.TestCase):
             async def oir(self, _):
                 return self.oyo
 
-            async def pensar(self, pide, antes):
+            async def pensar(self, pide, antes, seguido=False):
                 self.pide, self.antes = pide, antes
                 return self.respuesta, self.acciones
 
@@ -1631,12 +1814,25 @@ class DesdeElMovil(unittest.TestCase):
                 self.mandos, self.datos = m, Path(d)
                 t = movil.Movil(lambda: None, voz, m, m, Path(d))
                 t._ws, t._servidor = Red(), "https://x.org"
+                t._equipo.leer = Mock(side_effect=OSError)  # sin el estado del ordenador, salvo en su prueba
                 await prueba(t)
                 for c in list(t._charlas):
                     t._colgar(c)
                 await voz.cerrar()
 
         asyncio.run(todo())
+
+    def test_el_estado_del_ordenador_llega_solo_y_mas_a_menudo_si_lo_miras(self):
+        async def prueba(t):
+            with patch.object(t._equipo, "leer", return_value={"cpu": 7}), patch.object(movil, "MIRAR", 0.01):
+                aparato = await self.emparejado(t)
+                await asyncio.sleep(0.7)
+                solo = [m for m in self.llegan(t, aparato) if m[0]["t"] == "equipo"]
+                await t._sobre(aparato.yo.id, aparato.sobre({"t": "equipo", "si": True}))
+                self.assertEqual([m for m in self.llegan(t, aparato) if m[0]["t"] == "equipo"], [({"t": "equipo", "cpu": 7}, b"")])
+                self.assertGreaterEqual(len(solo), 1)
+
+        self.con_movil(prueba)
 
     async def saludar(self, t, aparato):
         await t._sobre(aparato.yo.id, aparato.hola())
@@ -1896,8 +2092,8 @@ class AjustesSinCamara(unittest.TestCase):
         m = motor.Motor(lambda estado, *_: contado.append(estado))
         m.ajustar(mano="izquierda")
         self.assertEqual((contado[-1]["ajustes"]["mano"], contado[-1]["camara"]), ("izquierda", "apagada"))
-        m.ajustar(scroll=2.0, movil=False)
-        self.assertEqual((contado[-1]["ajustes"]["scroll"], contado[-1]["ajustes"]["movil"]), (2.0, False))
+        m.ajustar(scroll=2.0, al_reves=True)
+        self.assertEqual((contado[-1]["ajustes"]["scroll"], contado[-1]["ajustes"]["al_reves"]), (2.0, True))
 
 
 class Mando(unittest.TestCase):

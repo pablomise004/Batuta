@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batuta · Prueba guiada</title>
+<link rel="icon" href="/web/batuta.png">
+<link rel="stylesheet" href="/web/estilo.css">
+<link rel="stylesheet" href="/web/prueba.css">
+</head>
+<body data-camara="apagada" data-fase="portada">
+<section class="portada-prueba">
+  <a class="boton suave volver" href="/">Volver</a>
+  <div class="hoja">
+    <h1>Prueba guiada</h1>
+    <p class="entrada">Te va pidiendo cosas y cuenta lo que Batuta entiende bien, lo que confunde y lo que se inventa.</p>
+    <p id="estado" class="nota" role="status">Conectando…</p>
+    <button id="empezar" class="boton grande" disabled>Empezar</button>
+    <ul class="antes">
+      <li>El cursor se mueve de verdad, pero los clics, el scroll y el volumen no tocan nada de tu ordenador.</li>
+      <li>Son unos tres minutos. Ponte como siempre: si te colocas mejor que de costumbre, no sirve.</li>
+      <li>Se guardan recortes de tu mano en este ordenador, y los borras en <a href="/web/grabar.html">Grabar mi mano</a>. Para dejarlo, pulsa Escape.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="campo" id="campo" aria-label="Prueba">
+  <div class="arriba"><i id="avance"></i></div>
+  <p id="cuenta"></p>
+  <p id="contador"></p>
+  <div id="orden" class="guia" role="status">
+    <div id="dibujo"></div>
+    <b id="titulo"></b>
+    <p id="texto"></p>
+    <i id="tiempo"></i>
+  </div>
+  <div id="recuadro" class="recuadro" hidden><i></i></div>
+  <div id="pieza" class="pieza" hidden></div>
+  <div id="tira" class="tira" hidden><div id="filas"></div><span class="franja"></span></div>
+  <div id="medidor" class="medidor" hidden><b id="nivel"></b><div class="carril-volumen"><i id="lleno"></i><span id="marca"></span></div></div>
+</section>
+
+<section class="final" id="final" aria-label="Cómo ha ido">
+  <div class="hoja ancha">
+    <h1 id="final-titulo"></h1>
+    <p id="final-texto" class="entrada"></p>
+    <ul id="cifras" class="cifras"></ul>
+    <h2>Qué cambiar</h2>
+    <ul id="consejos" class="consejos"></ul>
+    <h2>Gesto a gesto</h2>
+    <ul id="gestos" class="gesto-a-gesto"></ul>
+    <div id="detalle"></div>
+    <div class="botones">
+      <button id="otra" class="boton">Repetir la prueba</button>
+      <a class="boton suave" href="/">Salir</a>
+    </div>
+  </div>
+</section>
+<script src="/web/leyenda.js"></script>
+<script src="/web/informe.js"></script>
+<script src="/web/prueba.js"></script>
+</body>
+</html>

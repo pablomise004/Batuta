@@ -5,6 +5,7 @@
 //   oye 0.77 1.20 3.45 sola     te ha llamado: seguridad, desde qué segundo, hasta cuál, y si no ha dicho más
 //   nada                        al final no era nada
 //   no 0.80 1.20 1.90           ha dicho «no», «para» o «cancela»
+//   calla 0.80 1.20 1.90        ha dicho «cállate», «basta» o «déjalo»
 
 using System;
 using System.Globalization;
@@ -17,7 +18,8 @@ using System.Threading;
 static class Oido
 {
     static readonly string[] Llamadas = { "oye Windows", "oye Groq", "oye Grok" };
-    static readonly string[] Noes = { "no", "para", "cancela", "cancélalo", "espera" };
+    static readonly string[] Noes = { "no", "para", "cancela", "cancélalo", "espera", "párate", "para ya" };
+    static readonly string[] Callas = { "cállate", "calla", "cállate ya", "cállate Batuta", "silencio", "basta", "basta ya", "déjalo" };
 
     static int Main()
     {
@@ -31,6 +33,7 @@ static class Oido
             motor.LoadGrammar(Frase(hay.Culture, "oye", false, true, Llamadas));
             motor.LoadGrammar(Frase(hay.Culture, "oye", true, true, Llamadas)); // con alguien hablando por detrás
             motor.LoadGrammar(Frase(hay.Culture, "no", false, false, Noes));
+            motor.LoadGrammar(Frase(hay.Culture, "calla", false, false, Callas));
             motor.LoadGrammar(new DictationGrammar { Name = "otra cosa" }); // lo que no te llama tiene que encajar en algún sitio
             motor.EndSilenceTimeout = TimeSpan.FromSeconds(0.25);
             motor.EndSilenceTimeoutAmbiguous = TimeSpan.FromSeconds(0.35);
@@ -40,7 +43,7 @@ static class Oido
             motor.SpeechRecognized += (_, e) =>
             {
                 var r = e.Result;
-                var que = Llama(r) ? "oye" : r.Grammar.Name == "no" ? "no" : "nada";
+                var que = Llama(r) ? "oye" : r.Grammar.Name == "no" || r.Grammar.Name == "calla" ? r.Grammar.Name : "nada";
                 if (que == "nada" || r.Audio == null) { Decir("nada"); return; }
                 var desde = r.Audio.AudioPosition.TotalSeconds;
                 Decir(string.Format(CultureInfo.InvariantCulture, "{0} {1:0.00} {2:0.00} {3:0.00}{4}", que, r.Confidence, desde, desde + r.Audio.Duration.TotalSeconds, r.Grammar.Name == "sola" ? " sola" : ""));

@@ -188,9 +188,15 @@ async def canal(peticion):
                 await mandar_movil(ws, movil, orden)
             if orden.get("grabar") in ("empezar", "terminar", "borrar"):
                 graba = orden["grabar"] == "empezar"
-                if graba:
+                if graba and orden.get("prueba") is not True:
                     motor.usar_raton(False)
+                elif not graba:
+                    motor.probar(False)
                 await asyncio.to_thread(getattr(motor.grabadora, orden["grabar"]))
+                if graba and orden.get("prueba") is True:
+                    motor.probar(True)
+            if graba and "informe" in orden:
+                await asyncio.to_thread(motor.grabadora.informe, orden["informe"])
             if graba and "etiqueta" in orden:
                 motor.grabadora.etiquetar(orden["etiqueta"])
             if orden.get("fallo") is True:
@@ -206,6 +212,7 @@ async def canal(peticion):
         else:
             motor.visores -= 1
         if graba:  # se ha cerrado la página a medias
+            motor.probar(False)
             await asyncio.to_thread(motor.grabadora.terminar)
         if not difusor.avisos:
             asyncio.get_running_loop().call_later(ESPERA_SIN_NADIE, apagar_si_nadie, difusor, motor)
@@ -231,7 +238,7 @@ async def mandar_movil(ws, movil, orden):
 def cambiar_ajustes(motor, nuevos):
     valores = {
         k: nuevos[k]
-        for k in ("sensibilidad", "suavidad", "rapida", "arrastre", "avisos", "scroll", "firmeza", "movil")
+        for k in ("sensibilidad", "suavidad", "rapida", "arrastre", "avisos", "scroll", "firmeza", "al_reves")
         if isinstance(nuevos.get(k), (int, float)) and math.isfinite(nuevos[k])
     }
     if isinstance(nuevos.get("mano"), str):

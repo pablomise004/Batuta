@@ -200,8 +200,8 @@ GUIONES = {
     "soltar": [A, ("clic", 0.18, 1.0, 0, 0), ("clic", 0.5, 0.3, 0.12, 0), ("entreabierta", 0.15, 0.2, 0.12, 0), ("entreabierta", 0.1, 0.6, 0.12, 0)],
     "derecho": [("abierta", 0.25, 0.35, 0, 0), ("derecho", 0.20, 0.30, 0, 0), ("abierta", 0.20, 0.3, 0, 0)],
     "rueda": [("abierta", 0.25, 0.35, 0, 0), ("rueda", 0.22, 0.35, 0, 0), ("abierta", 0.20, 0.3, 0, 0)],
-    # Como se hace de verdad: de golpe, y volviendo despacio hasta pasarse un poco de donde se empezó
-    "scroll": [("dos", 0.25, 0.4, 0, 0), ("dos", 0.25, 0.4, 0, 0.16), ("dos", 0.9, 0.5, 0, -0.03), ("dos", 0.25, 0.4, 0, -0.19), ("dos", 0.9, 0.5, 0, 0.02)],
+    # «dos^25»: los dedos apuntando a 25 grados de lo vertical, esté como esté la mano. 90 es hacia la cámara
+    "scroll": [("dos^85", 0.25, 0.6, 0, 0), ("dos^30", 0.30, 0.6, 0, 0), ("dos^85", 0.35, 0.5, 0, 0), ("dos^140", 0.30, 0.6, 0, 0), ("dos^85", 0.35, 0.5, 0, 0)],
     "recolocar": [A, ("abierta", 0.25, 0.2, 0, 0), ("abierta", 0.5, 0.2, 0.15, 0), ("apuntar", 0.25, 0.4, 0.15, 0)],
     "volumen": [A, ("agarre", 0.30, 0.4, 0, 0), ("agarre@45", 0.6, 0.3, 0, 0), ("agarre@-20", 0.7, 0.3, 0, 0), ("abierta@-10", 0.25, 0.3, 0, 0)],
     "pausa": [("puno", 0.25, 1.0, 0, 0), ("abierta", 0.25, 0.4, 0, 0), ("puno", 0.25, 1.0, 0, 0), ("abierta", 0.25, 0.3, 0, 0)],
@@ -214,26 +214,41 @@ def torcida(p, grados):
     return p @ np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]])
 
 
+def inclinada(p, grados):
+    """La muñeca doblada hacia delante."""
+    a = math.radians(grados)
+    return p @ np.array([[1, 0, 0], [0, math.cos(a), math.sin(a)], [0, -math.sin(a), math.cos(a)]])
+
+
 def pasan(guion, angulos, semilla, tamano=0.20, antes=None, fps=28):
     """Hace el guion y devuelve lo que ha mandado al ratón en cada tramo, y el control."""
     r = np.random.default_rng(semilla)
     p, cam, c = posturas(r), Camara(r, angulos, tamano), Control()
     pasos = [("apuntar", 0.0, 0.5, 0, 0), *(antes or []), *guion]
-    t, (de, dx, dy), tramos, pausas, gira = 0.0, ("apuntar", 0, 0), [], [], 0.0
+    t, (de, dx, dy), tramos, pausas, gira, cae = 0.0, ("apuntar", 0, 0), [], [], 0.0, 0.0
     for nombre, llega, aguanta, hx, hy in pasos:
         nombre, _, giros = nombre.partition("@")  # «agarre@40»: con la muñeca girada 40 grados
         hg = float(giros or 0)
+        hc = 0.0
+        if "^" in nombre:  # la mitad con la muñeca y la mitad con los nudillos
+            base, meta = nombre.split("^")
+            hc = (float(meta) - angulos[1] - 20) / 2
+            dedos = p[base][0].copy()
+            dedos[:2, 1] += math.radians(hc)
+            p[nombre] = (dedos, *p[base][1:])
         ordenes, n = [], max(round((llega + aguanta) * fps), 1)
         for i in range(1, n + 1):
             k = min(i / fps / llega, 1) if llega else 1
             k = k * k * (3 - 2 * k)
             cerca = tamano / 0.20  # el mismo gesto, más cerca de la cámara, se ve más grande
-            m = cam.ver(torcida(mano(p[de], p[nombre], k), gira + (hg - gira) * k), (dx + (hx - dx) * k) * cerca, (dy + (hy - dy) * k) * cerca)
+            m = cam.ver(inclinada(torcida(mano(p[de], p[nombre], k), gira + (hg - gira) * k), cae + (hc - cae) * k), (dx + (hx - dx) * k) * cerca, (dy + (hy - dy) * k) * cerca)
             ordenes += c.paso(m, t, "derecha")
+            if i == n - 5:
+                ordenes.append(("asentado",))
             t += 1 / fps
         tramos.append(ordenes)
         pausas.append(c.pausado)
-        de, dx, dy, gira = nombre, hx, hy, hg
+        de, dx, dy, gira, cae = nombre, hx, hy, hg, hc
     k = 1 + len(antes or [])
     return tramos[k:], pausas[k:], tramos[:k]
 
@@ -272,12 +287,16 @@ def juzgar(nombre, tramos, pausas):
     elif any(v):
         return "cambia el volumen"
     if nombre == "scroll":
-        if lineas(tramos[1]) > -1:
-            return "no baja"
-        if lineas(tramos[3]) < 1:
+        if abs(lineas(tramos[0])) > 1:
+            return "arranca solo"
+        if lineas(tramos[1]) < 1:
             return "no sube"
-        if any(o[0] == "girar" and o[1] * hacia > 0 for n, hacia in ((2, 1), (4, -1)) for o in tramos[n]):
+        if lineas(tramos[3]) > -1:
+            return "no baja"
+        if sum(o[1] for o in tramos[2] if o[0] == "girar" and o[1] < 0) < -0.5 or sum(o[1] for o in tramos[4] if o[0] == "girar" and o[1] > 0) > 0.5:
             return "se deshace al volver"
+        if any(o[0] == "girar" for n in (2, 4) for o in tramos[n][tramos[n].index(("asentado",)) :]):
+            return "no para"
     if nombre == "soltar" and ("soltar", "izquierdo") not in tramos[3]:
         return "tarda en soltar"
     if nombre in ("mover", "arrastrar"):
@@ -310,7 +329,7 @@ def con_calma():
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("que", nargs="?", default="gestos", choices=("gestos", "cadenas", "todo"))
+    a.add_argument("que", nargs="?", default="gestos", choices=("gestos", "cadenas", "todo", *GUIONES))
     a.add_argument("-r", type=int, default=4, help="repeticiones")
     a.add_argument("--codigo", help="carpeta con otra versión de gestos.py")
     a.add_argument("--manos", type=int, default=0, help="por qué número empezar: otro número, otras manos")
@@ -318,10 +337,11 @@ def main():
     semillas = range(op.manos, op.manos + op.r)
     with Pool(max((os.cpu_count() or 4) - 2, 1), con_calma) as pool:
         if op.que != "cadenas":
-            tareas = [(None, n, g, s, (0.14, 0.20, 0.30)[s % 3]) for n in GUIONES for g in ANGULOS for s in semillas]
+            cuales = [op.que] if op.que in GUIONES else list(GUIONES)
+            tareas = [(None, n, g, s, (0.14, 0.20, 0.30)[s % 3]) for n in cuales for g in ANGULOS for s in semillas]
             res = pool.map(uno, tareas, chunksize=20)
             print(f"{'gesto':11} bien   fallos más comunes{'':34} peor giro lateral · peor inclinación")
-            for n in GUIONES:
+            for n in cuales:
                 suyos = [x for x in res if x[1] == n]
                 fallos = Counter(x[3] for x in suyos if x[3])
                 por = {}
@@ -332,7 +352,7 @@ def main():
                     por[eje] = " ".join(f"{k:+d}:{100 * np.mean(v):.0f}" for k, v in sorted(g.items()))
                 texto = ", ".join(f"{k} {100 * v / len(suyos):.0f}%" for k, v in fallos.most_common(3))
                 print(f"{n:11} {100 * np.mean([x[3] is None for x in suyos]):3.0f}%   {texto:52} {por[0]} · {por[1]}")
-        if op.que != "gestos":
+        if op.que in ("cadenas", "todo"):
             suaves = [g for g in ANGULOS if abs(g[0]) <= 20 and 10 <= g[1] <= 35 and abs(g[2]) <= 25]
             tareas = [(b, n, g, s, 0.20) for b in GUIONES for n in GUIONES for g in suaves for s in semillas]
             res = pool.map(uno, tareas, chunksize=20)

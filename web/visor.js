@@ -23,7 +23,7 @@ const GESTOS = {
   perilla: ["Volumen", "Gira la mano: a la derecha sube y a la izquierda baja."],
   pinza_anular: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
   pinza_menique: ["Clic de rueda", "Pulgar con anular o meñique: abre enlaces en otra pestaña."],
-  dos: ["Scroll", "La página sigue a tus dedos, como en el móvil. Si los dejas lejos, sigue sola. Vuelve a tu postura para parar."],
+  dos: ["Scroll", "Dedos hacia arriba, sube; hacia abajo, baja. Cuanto más, más rápido. Apunta a la pantalla para parar."],
   palma: ["Mano abierta", "El cursor espera. Vuelve al centro y sigue apuntando."],
   puno: ["Puño", "Mantenlo un momento para pausarlo todo."],
   pulgar: ["Pulgar arriba", "Servirá para confirmar; de momento solo lo reconozco."],

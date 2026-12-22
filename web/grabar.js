@@ -15,7 +15,7 @@ const TODO = [
   { etiqueta: "apuntar", corto: "Apuntar", titulo: "Apunta, como al mover el cursor", texto: "El pulgar, donde te salga solo. Muévete por toda la imagen.", dura: 8, dibujo: { fuera: ["indice"], color: ["indice"], flechas: "lados" } },
   { etiqueta: "corazon-junto", corto: "Pulgar y corazón juntos", titulo: "Junta pulgar y corazón", texto: GIRA, dura: 9, dibujo: { pinza: "corazon", quieta: true, fuera: ["indice", "anular", "menique"] } },
   { etiqueta: "corazon-casi", corto: "Casi juntos", titulo: "Casi juntos: medio dedo de hueco", texto: GIRA_CASI, dura: 9, dibujo: { pinza: "corazon", quieta: true, hueco: 10, fuera: ["indice", "anular", "menique"] } },
-  { etiqueta: "scroll", corto: "Scroll", titulo: "Índice y corazón estirados", texto: "Súbelos y bájalos, como al hacer scroll.", dura: 6, dibujo: { fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" } },
+  { etiqueta: "scroll", corto: "Scroll", titulo: "Índice y corazón estirados", texto: "Apunta con ellos hacia arriba y luego hacia abajo, como al hacer scroll.", dura: 6, dibujo: { fuera: ["indice", "corazon"], color: ["indice", "corazon"], flechas: "alto" } },
   { etiqueta: "palma", corto: "Mano abierta", titulo: "Abre la mano", texto: "Gírala y muévela despacio.", dura: 5, dibujo: { fuera: ["pulgar", "indice", "corazon", "anular", "menique"] } },
   { etiqueta: "puno", corto: "Puño", titulo: "Cierra el puño", texto: "Gíralo y muévelo despacio.", dura: 5, dibujo: { fuera: [] } },
   { etiqueta: "clic", corto: "Clics al ritmo", titulo: "Clics al ritmo del sonido", texto: "Junta con el agudo y separa con el grave.", dura: 10, ritmo: 800, dibujo: { pinza: "indice" } },
@@ -28,8 +28,8 @@ const DOS = { fuera: ["indice", "corazon"], color: ["indice", "corazon"], flecha
 const QUIETO = (s) => ["quieto", "Quieto", s];
 const SIGUIENTE = [["siguiente", "Siguiente vídeo", 0.9], QUIETO(1.7)], ANTERIOR = [["anterior", "Vídeo anterior", 0.9], QUIETO(1.7)];
 const SCROLL = [
-  { etiqueta: "scroll-quieto", corto: "Dedos listos, sin mover", titulo: "Pon los dos dedos, sin mover nada", texto: "Índice y corazón estirados y la mano cómoda, como esperando.", dura: 5, dibujo: { ...DOS, flechas: null } },
-  { etiqueta: "scroll-video", corto: "Vídeos de uno en uno", titulo: "Como en TikTok: un vídeo cada vez", texto: "Haz el gesto y vuelve a tu postura, como te salga.", dibujo: DOS,
+  { etiqueta: "scroll-quieto", corto: "Dedos listos, sin mover", titulo: "Pon los dos dedos, sin mover nada", texto: "Índice y corazón estirados hacia la pantalla, como esperando.", dura: 5, dibujo: { ...DOS, flechas: null } },
+  { etiqueta: "scroll-video", corto: "Vídeos de uno en uno", titulo: "Como en TikTok: un vídeo cada vez", texto: "Apunta arriba o abajo un momento y vuelve a apuntar a la pantalla.", dibujo: DOS,
     ordenes: [SIGUIENTE, SIGUIENTE, SIGUIENTE, ANTERIOR, SIGUIENTE, SIGUIENTE, ANTERIOR, ANTERIOR, SIGUIENTE, SIGUIENTE].flat() },
   { etiqueta: "scroll-poco", corto: "Un poquito", titulo: "Como leyendo: solo unas líneas", texto: "Muévelo un poco y quédate quieto.", dibujo: DOS,
     ordenes: [["baja", "Baja un poco", 1.2], QUIETO(1.8), ["baja", "Baja un poco", 1.2], QUIETO(1.8), ["sube", "Sube un poco", 1.2], QUIETO(1.8), ["baja", "Baja un poco", 1.2], QUIETO(1.8)] },

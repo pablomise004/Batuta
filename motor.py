@@ -21,7 +21,7 @@ from contacto import Contacto
 from gestos import BOTONES, Control, Turno, analizar
 from puntero import Puntero
 from raton import Raton, f8_pulsada, tecleando
-from volumen import Volumen
+from volumen import Volumen, VolumenDePrueba
 
 MODELO = Path(__file__).parent / "modelos" / "hand_landmarker.task"
 MODELO_CONTACTO = MODELO.with_name("contacto.npz")
@@ -200,6 +200,22 @@ class Buscador:
         return vision.HandLandmarker.create_from_options(opciones)
 
 
+class Prueba:
+    """Lo que Batuta ha entendido durante la prueba guiada. Con esto cuenta la página los aciertos y lo que sobra."""
+
+    def __init__(self):
+        self.sucesos = deque(maxlen=30)
+        self.girado = 0.0  # líneas de scroll, sumadas: hacia arriba, positivas
+        self._n = 0
+
+    def apuntar(self, orden):
+        if orden[0] == "girar":
+            self.girado += orden[1]
+        elif orden[0] in ("clic", "doble", "pulsar", "soltar"):
+            self._n += 1
+            self.sucesos.append({"n": self._n, "que": orden[0], "boton": orden[1]})
+
+
 class Motor(threading.Thread):
     def __init__(self, al_publicar, camara=0, fotos=None, grabadora=None):
         super().__init__(daemon=True)
@@ -220,7 +236,7 @@ class Motor(threading.Thread):
         self._salir = False
         self._raton = Raton()
         self._puntero = Puntero(self._raton)
-        self._control = Control(como_el_movil=True)
+        self._control = Control()
         self._mano = "derecha"  # la única que manda. None: cualquiera de las dos
         self._turno = Turno(self._mano)
         self._volumen = Volumen()
@@ -232,6 +248,8 @@ class Motor(threading.Thread):
         self._reciente = deque(maxlen=1800)  # último minuto, por si hay que ver un fallo
         self._cara = None
         self._contacto = Contacto.cargar(MODELO_CONTACTO)
+        self._prueba = None  # la prueba guiada, mientras dura
+        self._antes_de_probar = False
         self._eventos = deque(maxlen=12)
         self._n_evento = 0
 
@@ -248,11 +266,26 @@ class Motor(threading.Thread):
         self._raton_activo = bool(si) and self._encendida.is_set()
         self._control.pausado = False
 
-    def ajustar(self, sensibilidad=None, suavidad=None, rapida=None, arrastre=None, avisos=None, scroll=None, firmeza=None, movil=None, mano=None):
+    def probar(self, si):
+        """Empieza o acaba la prueba guiada: el cursor se mueve de verdad, y lo demás solo se apunta."""
+        if si == (self._prueba is not None):
+            return
+        self._puntero.soltar_todo()
+        if si:
+            self._antes_de_probar = self._raton_activo
+            self._raton.de_mentira = True
+            self._prueba = Prueba()
+            self.usar_raton(True)
+        else:  # al revés: que ningún clic a medias se vuelva de verdad. Si se ha parado con F8, parado se queda
+            self.usar_raton(self._raton_activo and self._antes_de_probar)
+            self._prueba = None
+            self._raton.de_mentira = False
+
+    def ajustar(self, sensibilidad=None, suavidad=None, rapida=None, arrastre=None, avisos=None, scroll=None, firmeza=None, al_reves=None, mano=None):
         if mano in ("derecha", "izquierda", "las dos"):
             self._mano = self._turno.solo = None if mano == "las dos" else mano
-        if movil is not None:
-            self._control.como_el_movil = bool(movil)
+        if al_reves is not None:
+            self._control.al_reves = bool(al_reves)
         if scroll is not None:
             self._control.sensibilidad_scroll = min(max(float(scroll), 0.2), 3.0)
         if firmeza is not None:
@@ -281,7 +314,7 @@ class Motor(threading.Thread):
             "avisos": self._con_avisos,
             "scroll": self._control.sensibilidad_scroll,
             "firmeza": self._control.firmeza,
-            "movil": self._control.como_el_movil,
+            "al_reves": self._control.al_reves,
             "mano": self._mano or "las dos",
         }
 
@@ -452,6 +485,7 @@ class Motor(threading.Thread):
                     "volumen": None if self._volumen.nivel is None else round(self._volumen.nivel * 100),
                     "umbrales": [round(c.pinza_entra, 3), round(c.pinza_sale, 3)],
                     "pausado": c.pausado,
+                    **({"prueba": {"sucesos": list(prueba.sucesos), "girado": round(prueba.girado, 2), "volumen": round(getattr(self._volumen, "va", 0.5) * 100)}} if (prueba := self._prueba) else {}),
                     "eventos": list(self._eventos),
                 },
                 jpg,
@@ -520,7 +554,10 @@ class Motor(threading.Thread):
         return sola
 
     def _aplicar(self, ordenes, t, frenar=True):
-        activo = self._raton_activo
+        activo, prueba = self._raton_activo, self._prueba
+        if (prueba is not None) != isinstance(self._volumen, VolumenDePrueba):
+            self._volumen.cerrar()
+            self._volumen = VolumenDePrueba() if prueba else Volumen()
         if not activo:
             self._puntero.soltar_todo()
         self._puntero.activar(activo)
@@ -529,6 +566,10 @@ class Motor(threading.Thread):
             self._t_volumen = t if self._volumen.nivel is None else -10.0
         movido = False
         for orden in ordenes:
+            if prueba and activo:
+                prueba.apuntar(orden)
+                if self.grabadora and orden[0] not in ("mover", "rebobinar", "volver"):
+                    self.grabadora.suceso(self._control.vista, orden)
             if orden[0] == "volumen":
                 if len(orden) > 2:
                     self._volumen.volver(orden[2])

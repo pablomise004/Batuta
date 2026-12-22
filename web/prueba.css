@@ -1,0 +1,85 @@
+/* La prueba guiada: lo demás es de estilo.css */
+body[data-fase="portada"] .campo, body[data-fase="portada"] .final,
+body[data-fase="prueba"] .portada-prueba, body[data-fase="prueba"] .final,
+body[data-fase="final"] .campo, body[data-fase="final"] .portada-prueba { display: none; }
+
+.portada-prueba, .final { min-height: 100vh; display: grid; place-items: center; padding: 60px 24px; }
+.volver { position: absolute; top: 18px; left: 22px; }
+.hoja { width: min(560px, 100%); }
+.hoja.ancha { width: min(780px, 100%); }
+.hoja h1 { font-size: 40px; line-height: 1.1; letter-spacing: -0.03em; }
+.hoja h2 { margin: 34px 0 12px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.entrada { margin: 12px 0 18px; color: var(--texto2); font-size: 19px; line-height: 1.4; }
+.grande { margin-top: 14px; padding: 13px 26px; border-radius: 12px; font-size: 17px; }
+.antes { margin-top: 34px; padding-top: 22px; border-top: 1px solid var(--borde); display: grid; gap: 12px; list-style: none; color: var(--texto2); }
+
+.campo { position: fixed; inset: 0; overflow: hidden; background: var(--fondo); user-select: none; }
+.arriba { position: absolute; inset: 0 0 auto; height: 4px; background: var(--panel2); }
+#avance { display: block; height: 100%; background: var(--indice); transform: scaleX(0); transform-origin: left; transition: transform 400ms var(--salida); }
+#cuenta, #contador { position: absolute; top: 20px; color: var(--texto2); font-weight: 600; }
+#cuenta { left: 24px; }
+#contador { right: 24px; transition: color 300ms; }
+#contador.salta { color: var(--menique); transition: none; }
+
+.guia { position: absolute; left: 50%; top: 47%; width: min(520px, 60vw); translate: -50% -50%; display: grid; justify-items: center; text-align: center; pointer-events: none; }
+.guia .mano { width: 124px; height: 124px; }
+.guia .mano .borde { stroke: var(--fondo); }
+.guia b { margin-top: 14px; font-size: 38px; line-height: 1.12; letter-spacing: -0.03em; }
+.guia p { margin-top: 8px; min-height: 2.8em; color: var(--texto2); font-size: 18px; }
+.guia.entra > * { animation: entra 260ms var(--salida) backwards; }
+.guia.entra b { animation-delay: 40ms; }
+.guia.entra p { animation-delay: 80ms; }
+@keyframes entra { from { opacity: 0; transform: translateY(10px); } }
+#tiempo { width: 160px; height: 3px; margin-top: 12px; border-radius: 2px; background: var(--texto2); transform-origin: center; opacity: 0.5; }
+.guia.bien b { color: var(--indice); }
+.guia.mal b { color: var(--texto2); }
+
+.recuadro, .pieza { position: absolute; translate: -50% -50%; border-radius: 20%; }
+.recuadro { overflow: hidden; border: 3px solid var(--acento); background: rgb(255 178 36 / 0.1); transition: border-color 160ms, background 160ms; animation: sale 260ms var(--salida); }
+.recuadro i { position: absolute; inset: 0; background: rgb(45 218 160 / 0.45); transform: scaleY(0); transform-origin: bottom; }
+.recuadro.dentro { border-color: var(--indice); background: rgb(45 218 160 / 0.1); }
+.recuadro.hueco { border-style: dashed; }
+@keyframes sale { from { opacity: 0; transform: scale(0.9); } }
+.pieza { background: linear-gradient(#ffc24d, var(--acento)); transition: scale 160ms var(--salida); }
+.pieza.cogida { scale: 1.08; }
+
+.onda { position: absolute; width: 90px; height: 90px; translate: -50% -50%; border: 3px solid var(--indice); border-radius: 50%; pointer-events: none; animation: onda 520ms var(--salida) forwards; }
+.onda.mala { border-color: var(--menique); }
+.onda span { position: absolute; top: 100%; left: 50%; translate: -50% 8px; white-space: nowrap; font-weight: 700; color: var(--menique); }
+.onda.mala { animation-duration: 1100ms; }
+@keyframes onda { from { transform: scale(0.3); opacity: 1; } 60% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
+
+.tira { position: absolute; right: 7vw; top: 50%; width: min(300px, 22vw); height: 500px; translate: 0 -50%; overflow: hidden; border-radius: 20px; background: var(--panel); mask: linear-gradient(transparent, #000 12% 88%, transparent); }
+#filas { position: absolute; inset: 0; will-change: transform; }
+#filas div { position: absolute; left: 14px; right: 14px; height: 88px; border-radius: 12px; background: var(--panel2); }
+#filas .meta { background: linear-gradient(#ffc24d, var(--acento)); }
+.franja { position: absolute; left: 4px; right: 4px; top: 50%; height: 170px; translate: 0 -50%; border: 3px solid var(--texto2); border-radius: 18px; transition: border-color 160ms; }
+.dentro > .franja { border-color: var(--indice); }
+
+.medidor { position: absolute; left: 50%; bottom: 9vh; width: min(620px, 70vw); translate: -50% 0; text-align: center; }
+.medidor b { font-size: 54px; letter-spacing: -0.03em; }
+.carril-volumen { position: relative; height: 26px; margin-top: 8px; border-radius: 9px; background: var(--panel2); }
+#lleno { position: absolute; inset: 0; border-radius: 9px; background: var(--texto); transform-origin: left; clip-path: inset(0 var(--falta, 50%) 0 0 round 9px); }
+#marca { position: absolute; top: -9px; bottom: -9px; width: 8%; translate: -50% 0; border: 3px solid var(--acento); border-radius: 9px; }
+.medidor.dentro #marca { border-color: var(--indice); }
+
+.cifras { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; list-style: none; }
+.cifras li { padding: 16px 18px; border-radius: 16px; background: var(--panel); }
+.cifras b { display: block; font-size: 40px; line-height: 1.1; letter-spacing: -0.03em; }
+.cifras span { color: var(--texto2); font-size: 14px; }
+.cifras small { display: block; margin-top: 6px; color: var(--texto2); font-size: 13px; }
+.cifras .mal b { color: var(--menique); }
+.cifras .bien b { color: var(--indice); }
+.consejos { display: grid; gap: 8px; list-style: none; }
+.consejos li { display: flex; align-items: center; gap: 18px; padding: 14px 18px; border-radius: 14px; background: var(--panel); font-size: 16px; }
+.consejos p { flex: 1; }
+.consejos .boton { flex: none; }
+.gesto-a-gesto { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 34px; list-style: none; }
+.gesto-a-gesto li { display: grid; grid-template-columns: 1fr auto 64px; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--panel2); }
+.gesto-a-gesto span { color: var(--texto2); text-align: right; }
+.gesto-a-gesto .flojo b { color: var(--menique); }
+#detalle { margin-top: 18px; color: var(--texto2); }
+.final .botones { margin-top: 30px; display: flex; gap: 10px; }
+@media (max-width: 700px) { .cifras { grid-template-columns: 1fr 1fr; } .gesto-a-gesto { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .guia.entra > *, .recuadro { animation: none; } }
+.antes a { color: var(--texto); }

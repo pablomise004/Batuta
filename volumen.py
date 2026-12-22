@@ -64,6 +64,19 @@ class Volumen:
         self.cerrar()
         return nivel
 
+    def suena(self):
+        """El nivel, o 0 si está silenciado."""
+        self.abrir()
+        callado = w.BOOL()
+        try:
+            if self.nivel is not None:
+                _llamar(self._mando, 15, (c.c_void_p,), c.byref(callado))
+            return 0.0 if callado.value else self.nivel
+        except OSError:
+            return None
+        finally:
+            self.cerrar()
+
     def _poner(self, nivel):
         """Al subirlo se quita el silencio, como con las teclas; a 0, se silencia, para que el icono lo diga."""
         nivel = min(max(nivel, 0.0), 1.0)
@@ -98,6 +111,24 @@ class Volumen:
             if objeto:
                 _llamar(objeto, 2, ())  # Release
         self._objetos, self._mando, self.nivel = [], None, None
+        self._antes.clear()
+
+
+class VolumenDePrueba(Volumen):
+    """El de la prueba guiada: se mueve igual, pero no toca el de Windows."""
+
+    def __init__(self):
+        super().__init__()
+        self.va = 0.5
+
+    def abrir(self):
+        self.nivel = self.va
+
+    def _poner(self, nivel):
+        self.nivel = self.va = min(max(nivel, 0.0), 1.0)
+
+    def cerrar(self):
+        self.nivel = None
         self._antes.clear()
 
 

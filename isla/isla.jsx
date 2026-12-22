@@ -64,7 +64,7 @@ function contar(e) {
     case "rueda": case "casi_rueda": return { icono: "clic", titulo: "Clic de rueda", tono: COLOR.rueda };
     case "scroll": {
       const v = e.scroll.velocidad;
-      return { icono: v > 0 ? "subir" : v < 0 ? "bajar" : "scroll", titulo: v > 0 ? "Subiendo" : v < 0 ? "Bajando" : "Scroll", nota: v ? null : "Mueve los dedos o la mano", tono: "var(--acento)" };
+      return { icono: v > 0 ? "subir" : v < 0 ? "bajar" : "scroll", titulo: v > 0 ? "Subiendo" : v < 0 ? "Bajando" : "Scroll", nota: v ? null : "Dedos arriba o abajo", tono: "var(--acento)" };
     }
     case "volumen": return { icono: "volumen", titulo: "Volumen", nota: e.volumen == null ? "Gira la mano" : `${e.volumen} %`, tono: "var(--acento)" };
     case "borde": return { icono: "aviso", titulo: "Te sales de la cámara", nota: `Por ${lado}`, tono: "var(--acento)" };
@@ -441,7 +441,7 @@ function Isla() {
             initial={{ opacity: 0, y: quieto ? 0 : -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.24, delay: quieto ? 0 : 0.16, ease: SALIDA }}>
             <div className="dentro-panel" ref={dentroPanel}>
-              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} movil={e.ajustes?.movil ?? true} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} voz={voz.que} clave={!!voz.clave} gustosVoz={voz.gustos} gustarVoz={gustarVoz} ponerClave={ventana.clave} alMovil={ventana.telefono} />
+              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} alReves={e.ajustes?.al_reves ?? false} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} voz={voz.que} clave={!!voz.clave} gustosVoz={voz.gustos} gustarVoz={gustarVoz} ponerClave={ventana.clave} alMovil={ventana.telefono} />
             </div>
           </motion.section>
         )}

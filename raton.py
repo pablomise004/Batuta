@@ -60,6 +60,7 @@ def _pantallas():
 class Raton:
     def __init__(self):
         self.pantallas = _pantallas()
+        self.de_mentira = False  # en la prueba guiada: el cursor se mueve, pero no se pulsa ni se gira nada
         self._resto = 0.0
         self._abajo = set()
 
@@ -113,6 +114,8 @@ class Raton:
             x = ((datos[0] - x0) * 65536 + 32768) // (x1 - x0)
             y = ((datos[1] - y0) * 65536 + 32768) // (y1 - y0)
             return self._enviar(_MOVER | _ABSOLUTO | _TODAS, x, y)
+        if self.de_mentira:
+            return True
         if tipo == "pulsar":
             self._abajo.add(datos[0])
             return self._enviar(_PULSAR[datos[0]])

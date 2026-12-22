@@ -20,7 +20,7 @@ El ratón no se mueve hasta que actives **Mover mi ratón**. **F8** lo para desd
 | Juntarlos, esperar 0,8 s y mover la mano | Arrastrar |
 | Mano abierta y juntar pulgar y corazón un instante | Clic derecho |
 | Mano abierta y juntar el pulgar con el anular o el meñique un instante | Clic de la rueda |
-| Índice y corazón estirados | Scroll: mueve de golpe los dedos, o la mano entera, y la página los sigue, como en el móvil (se puede invertir en **Ajustes**). Si los dejas lejos, sigue sola. Volver despacio a tu postura la para y no mueve nada |
+| Índice y corazón estirados | Scroll: manda hacia dónde apuntan. Hacia arriba sube y hacia abajo baja, y cuanto más, más rápido; hacia la pantalla, se para (se puede invertir en **Ajustes**) |
 | La mano en garra, a medio cerrar, como agarrando una ruedecita, y girarla | Volumen del ordenador: a la derecha sube y a la izquierda baja. De 0 a 100 en un giro; al abrir la mano se queda donde está |
 | Mano abierta | El cursor espera mientras recolocas la mano |
 | Puño mantenido 0,7 s | Pausa: se apaga todo. Repetirlo para seguir |
@@ -50,6 +50,9 @@ Groq», o el botón **Hablar** de la isla. Hace falta una clave gratuita de [Gro
 - Sabe abrir programas, carpetas y páginas, buscar (Google, YouTube, Spotify, mapas, Wikipedia…), buscar archivos y
   carpetas por su nombre, el volumen, el brillo (la pantalla del portátil, o un monitor con DDC/CI), los mandos de la
   música, la cámara y el ratón de Batuta, enseñar el escritorio, bloquear la pantalla y contestar preguntas.
+- **Ventanas.** «Minimiza Chrome», «maximiza esto», «enséñame Spotify», «mueve Claude a la pantalla pequeña». Las pantallas
+  se llaman principal (la que lo sea en Windows), pequeña, grande, izquierda, derecha o la otra.
+- **Se calla.** «Cállate», «para» o «déjalo» cortan lo que esté diciendo, sin llamarle antes.
 - **Se puede seguir la charla.** Tras contestarte sigue escuchando 6 segundos, sin volver a llamarle («¿y el Barça?»).
   Recuerda las 10 últimas frases de los últimos 15 minutos, de aquí y del móvil, solo en memoria; en **Por dentro** se ven
   y se borran con **Empezar de cero**. Con la isla en mini, mientras escucha se queda pequeña.
@@ -75,7 +78,7 @@ Windows** y **Salir**, que también están en **Ajustes**. Al arrancar con Windo
 Sin ninguna mano a la vista, el recuadro se esconde y la isla encoge. Si la mano se sale y no vuelve en 3 segundos, deja de marcar por
 dónde se ha ido. En pausa tampoco sale el recuadro (se puede cambiar en **Ajustes**): solo, al cerrar el puño, un aro que se llena hasta seguir.
 
-En **Ajustes** eliges hacia dónde va el scroll (como el móvil o como la rueda del ratón), qué se ve en el recuadro (la cámara, atenuada, los dedos de colores, la mano en 3D o un punto), su
+En **Ajustes** eliges hacia dónde va el scroll (dedos arriba, sube, o al revés), qué se ve en el recuadro (la cámara, atenuada, los dedos de colores, la mano en 3D o un punto), su
 tamaño y qué datos quieres ver en directo. Ahí están también **Por dentro** y
 **Otra pantalla**. Los ajustes se quedan abiertos hasta que los cierras.
 
@@ -84,13 +87,19 @@ cursor recorre lo que le queda de pantalla, haya los monitores que haya. Despaci
 para apuntar fino, y rápido por delante. Si aun así la mano se sale antes, ese lado de la pantalla se
 ilumina: abre la mano, vuelve al centro y sigue. Los ajustes se guardan en `ajustes.json`.
 
-**Lo que leo de tu mano** (en **Por dentro**) es una gráfica en directo de los últimos 12 segundos: la altura de los dedos y lo que
+**Lo que leo de tu mano** (en **Por dentro**) es una gráfica en directo de los últimos 12 segundos: hacia dónde apuntan los dedos y lo que
 se mueve la página, lo cerca que está cada dedo del pulgar, o la garra y el volumen. Cambia sola según el gesto, y se puede parar.
 
 **Ha fallado algo** guarda en `fallos/` el último minuto de gestos, para poder repetirlo y corregirlo:
 solo los puntos de la mano y los gestos, ninguna imagen.
 
-**Grabar mi mano** (en el visor) es lo único que guarda imágenes, y solo cuando tú le das a empezar. Va diciendo qué
+**Prueba guiada** (en **Por dentro**) va pidiendo cosas durante unos tres minutos: llegar a un recuadro, clics de cada
+tipo, arrastrar, scroll, volumen, cambiar de pantalla o mover la mano sin querer hacer nada. El cursor se mueve de verdad,
+pero los clics, el scroll y el volumen no llegan a Windows. Al acabar dice cuántos clics falsos ha habido, qué ha
+confundido, cuántas veces y por dónde se ha perdido la mano, si la cámara está mal puesta y qué ajuste probar, y lo compara con la
+vez anterior. F8 o Escape la cortan.
+
+Esa prueba y **Grabar mi mano** son lo único que guarda imágenes, y solo cuando tú le das a empezar. **Grabar mi mano** va diciendo qué
 hacer con los dedos durante dos minutos y guarda recortes de la mano en `grabaciones/`, para enseñar a Batuta cuándo
 se tocan de verdad. Desde ahí, **Grabar solo el scroll** pide moverlo y pararlo a la voz de ya, para ajustar cuándo debe pararse. No salen del ordenador, no se suben al repositorio, y se borran desde la misma página.
 
@@ -99,7 +108,7 @@ Fuera de eso, la imagen no se guarda, y nunca sale del ordenador. Al cerrar la p
 ## En el móvil
 
 Con la aplicación de Android (aparte, privada) se le habla o se le escribe desde cualquier sitio, y tiene a mano la
-música, el volumen, la pantalla en directo, bloquear y apagar. Hace falta un servidor propio que los presente.
+música, el volumen, la pantalla en directo, cómo está el ordenador (batería, wifi, procesador, memoria, disco), bloquear y apagar. Hace falta un servidor propio que los presente.
 En **Ajustes → Móvil** se escribe su dirección y su clave de alta (una sola vez); la dirección puede llevar una ruta
 (`midominio.org/batuta`) si el servidor va detrás de otro, sin dominio propio, y **Añadir un móvil** enseña un código
 que el móvil lee. No hay contraseñas: cada aparato tiene su clave, y el móvil pide la huella para ver la pantalla y para
@@ -132,7 +141,8 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `gestos.py`: la geometría y los tiempos. Aquí se ajusta la sensibilidad (constantes de arriba).
 - `contacto.py`: mira la imagen para saber si el pulgar y el corazón se tocan de verdad (clic derecho). Es una red muy
   pequeña (medio milisegundo por imagen) que corrige a MediaPipe cuando un dedo tapa a otro.
-- `grabacion.py`: guarda los recortes de **Grabar mi mano**, y `leer()` los recupera.
+- `grabacion.py`: guarda los recortes de **Grabar mi mano** y de la prueba guiada, y `leer()` los recupera. La prueba deja además
+  `sucesos.jsonl` (lo que entendió en cada momento) e `informe.json`.
 - `puntero.py`: rellena el movimiento del cursor entre fotogramas (previsión + muelle).
 - `cara.py`: no deja que la cara, el cuello o una sombra cuenten como mano.
 - `ajustes_camara.py`: mantiene la cámara a 30 fps con poca luz.
@@ -151,13 +161,15 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `tunel.py`: el cifrado de punta a punta con el móvil (ECDH P‑256 y AES‑GCM, con las dos claves firmando). El servidor
   de en medio solo pasa bytes.
 - `pantalla.py`: la captura y la pantalla en directo que se mandan al móvil, y si Windows está bloqueado.
+- `equipo.py`: batería, red, procesador, memoria, disco y programa de delante, para el móvil. Nunca el título de las ventanas.
+- `colocar.py`: minimiza, maximiza, enseña y cambia de pantalla las ventanas.
 - `mando.py`: lo que se maneja desde el móvil: clics, arrastrar, la rueda y escribir.
 - `brillo.py`: el brillo de las pantallas, por WMI (portátil) y DDC/CI (monitores).
 - `raton.py`: mueve el ratón de Windows, en todos los monitores.
 - `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
 - `isla/`: la ventana flotante (Electron + React). `principal.js` es la ventana. Lo que se ve: `isla.jsx`, con
   `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música), `voz.jsx` (la conversación) y `ajustes.jsx`. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
-- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica, `habla.js`, la parte de la voz, y `telefono.js`, la del móvil.
+- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica, `habla.js`, la parte de la voz, y `telefono.js`, la del móvil. `prueba.js` es la prueba guiada, e `informe.js` saca sus números y consejos.
 - `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
   `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
 - `pruebas.py`: pruebas de los gestos y de la voz, sin cámara ni micrófono (`.venv\Scripts\python.exe pruebas.py`).
@@ -246,11 +258,12 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
   parte del tiempo. Solo se para si el pulgar se está acercando deprisa.
 - **Dedos fuera de la imagen.** MediaPipe se los inventa, y de ahí salió un clic falso. Con ellos fuera no
   empieza ninguno.
-- **Scroll con dos dedos.** Cuenta lo altas que están las puntas en la imagen, así que vale mover los dedos o la mano.
-  Primero fue una palanca con un centro fijo, y no había forma de pararla: la mano vuelve a su postura, pero casi siempre
-  se pasa de donde empezó. Una grabación real dio la clave: al deslizar, los dedos van a entre 4 y 20 palmas por segundo,
-  y al volver, a una o dos. Ahora solo arranca lo rápido, y el centro acompaña a lo lento. En diez vídeos de uno en uno,
-  las líneas que iban al revés al volver pasaron de 65 a 2. Al cerrar el puño las puntas también caen deprisa, pero
+- **Scroll con dos dedos.** Es una palanca, y lo que cuenta es hacia dónde apuntan: lo que suben o bajan las puntas
+  respecto a sus nudillos. Antes contaba lo altas que estaban en la imagen, y mover la mano o volver a la postura
+  también desplazaba la página; hubo que distinguirlo por la velocidad, y nunca fue cómodo. Apuntar tiene un centro natural,
+  hacia la pantalla. Al volver frena en cuanto empiezas, y si te pasas un poco no va al revés. Al bajar los dedos el pulgar
+  queda cerca, así que ahí no cuenta como ir a hacer clic. Con la muñeca doblada la palma se ve encogida, y por eso se
+  divide por ella o por su ancho, lo que sea mayor. Al cerrar el puño las puntas también caen, pero
   entonces los dedos se doblan. Que un dedo esté recto se mide con sus
   propios huesos, en metros: así se distingue aunque apunte a la cámara.
 - **La isla líquida.** Todo el fondo se pinta en una capa con un filtro (desenfoque y mucho contraste en

@@ -70,14 +70,14 @@ const VISTAS = [
 ];
 const ISLAS = [{ id: "mini", texto: "Minimizada" }, { id: "entera", texto: "Entera" }];
 const MUSICAS = [{ id: "spotify", texto: "Spotify" }, { id: "todo", texto: "Todo" }, { id: "nada", texto: "No" }];
-const SENTIDOS = [{ id: true, texto: "Como el móvil" }, { id: false, texto: "Como la rueda" }];
+const SENTIDOS = [{ id: false, texto: "Dedos arriba, sube" }, { id: true, texto: "Al revés" }];
 const MANOS = [{ id: "derecha", texto: "Derecha" }, { id: "izquierda", texto: "Izquierda" }, { id: "las dos", texto: "Las dos" }];
 const SI_O_NO = [{ id: true, texto: "Sí" }, { id: false, texto: "No" }];
 const CONTESTA = [{ id: true, texto: "En alto" }, { id: false, texto: "Escrito" }];
 const NO_OYE = { sin_micro: "No oigo ningún micrófono", sin_idioma: "A Windows le falta el reconocimiento de voz en español" };
 const TAMANOS = [{ id: "chico", texto: "Pequeño" }, { id: "grande", texto: "Grande" }];
 
-export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, movil, mano, ajustar, arranque, arrancar, voz, clave, gustosVoz, gustarVoz, ponerClave, alMovil }) {
+export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, alReves, mano, ajustar, arranque, arrancar, voz, clave, gustosVoz, gustarVoz, ponerClave, alMovil }) {
   // Salir pide un segundo clic, para no cerrarla sin querer
   const [seguro, preguntar] = useState(0);
   useEffect(() => {
@@ -123,7 +123,7 @@ export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibuj
       {NO_OYE[voz] && <p className="pega">{NO_OYE[voz]}</p>}
       <div className="pareja">
         <div><h3>Mano que manda</h3><Opciones nombre="Mano que manda" opciones={MANOS} valor={mano} alElegir={(cual) => ajustar({ mano: cual })} /></div>
-        <div><h3>Scroll</h3><Opciones nombre="Hacia dónde va el scroll" opciones={SENTIDOS} valor={movil} alElegir={(si) => ajustar({ movil: si })} /></div>
+        <div><h3>Scroll</h3><Opciones nombre="Hacia dónde va el scroll" opciones={SENTIDOS} valor={alReves} alElegir={(si) => ajustar({ al_reves: si })} /></div>
       </div>
       {arranque !== null && (
         <div className="linea"><h3>Arrancar con Windows</h3><Opciones nombre="Arrancar con Windows" opciones={SI_O_NO} valor={arranque} alElegir={arrancar} /></div>

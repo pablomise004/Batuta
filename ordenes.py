@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import quote, quote_plus, urlsplit
 
 import brillo
+import colocar
 
 MUCHAS = 4  # acciones de una vez
 
@@ -34,7 +35,12 @@ QUE_HACE = {
     "musica": "los mandos de la música. texto: pausa, sigue, siguiente o anterior",
     "camara": "la cámara de Batuta, para manejar con las manos. numero: 1 encender, 0 apagar",
     "raton": "que las manos muevan el ratón. numero: 1 sí, 0 no",
+    "minimizar": "minimiza una ventana. texto: el programa o la página que enseña; vacío, la que está delante",
+    "maximizar": "pone una ventana a pantalla completa. texto: igual que en minimizar",
+    "mostrar": "saca delante una ventana que ya está abierta o minimizada. texto: igual que en minimizar",
+    "mover_ventana": "lleva una ventana a otra pantalla. texto: igual que en minimizar. donde: principal, secundaria, grande, pequeña, izquierda, derecha u otra",
     "escritorio": "enseña el escritorio, apartando las ventanas",
+    "callar": "deja de hablar y de escuchar. Para «cállate», «para ya», «déjalo», «adiós» o «no te hablo a ti»",
     "bloquear": "bloquea la pantalla",
     "cerrar": "cierra un programa. texto: su nombre",
     "apagar": "apaga el ordenador",
@@ -55,7 +61,9 @@ CARPETAS = {
     "descargas": "Downloads", "documentos": "Personal", "escritorio": "Desktop",
     "imagenes": "My Pictures", "fotos": "My Pictures", "musica": "My Music", "videos": "My Video",
 }  # fmt: skip
-OTROS_NOMBRES = {"vs code": "visual studio code", "vscode": "visual studio code", "ajustes": "configuracion", "explorador": "explorador de archivos"}
+# «Claude» casi siempre llega escrito como otra cosa que suena igual
+CLAUDE = ("claud", "clod", "clode", "cloud", "clot", "clo", "claudia", "claudio", "klaus", "klaud", "clout", "clau", "cloude", "claudi", "clodia")
+OTROS_NOMBRES = dict.fromkeys(CLAUDE, "claude") | {"vs code": "visual studio code", "vscode": "visual studio code", "ajustes": "configuracion", "explorador": "explorador de archivos"}
 NO_SE_ABRE = re.compile(r"desinstal|uninstall|restablec|reset|recuperacion|recovery|repair|reparar")
 NO_SE_CIERRA = {"explorer", "batuta", "electron", "textinputhost", "shellexperiencehost", "searchhost", "startmenuexperiencehost"}
 SISTEMA = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
@@ -80,6 +88,18 @@ def llano(texto):
     return " ".join(re.sub(r"[^a-z0-9ñ+#]+", " ", "".join(c for c in letras if not unicodedata.combining(c))).split())
 
 
+# Dichas solas son para Batuta. Las de abajo, tras «Oye Windows», pueden ser para la música: eso lo decide la IA
+_CALLA = "callate|calla|calla ya|dejalo|olvidalo|nada|nada mas|adios|hasta luego|deja de (?:escuchar|hablar)|no me escuches|no te hablo a ti|no es (?:a|para) ti|no hablaba contigo"
+_PARA = "para|para ya|parate|stop|basta|basta ya|silencio|ya|ya esta|ya vale|vale ya|espera|cancela"
+_ADORNO = r"(?:vale|bueno|oye|eh|venga|batuta|windows|groq|grok|ya|gracias|por favor)"
+
+
+def es_parar(dicho, seguido=True):
+    """Si lo único que ha dicho es que se calle. `seguido`: está en medio de una charla, sin volver a llamarle."""
+    vale = f"{_CALLA}|{_PARA}" if seguido else _CALLA
+    return re.fullmatch(rf"(?:{_ADORNO} )*(?:(?:{vale})(?: |$))+(?:{_ADORNO}(?: |$))*", llano(dicho)) is not None
+
+
 def direccion(texto):
     """Una dirección de internet bien formada, o None. Solo páginas: ni ficheros ni otros programas."""
     texto = texto.strip().replace(" ", "")
@@ -101,7 +121,8 @@ def direccion(texto):
 def mas_parecido(buscado, nombres):
     """El nombre que mejor encaja con lo dicho, o None."""
     buscado = llano(buscado)
-    buscado = OTROS_NOMBRES.get(buscado, buscado)
+    if buscado in OTROS_NOMBRES and buscado not in map(llano, nombres):  # si hay uno que se llama justo así, es ese
+        buscado = OTROS_NOMBRES[buscado]
     if not buscado:
         return None
     palabras = set(buscado.split())
@@ -304,6 +325,57 @@ class Ordenes:
             raise NoPuedo("Primero hay que encender la cámara.")
         self._motor.usar_raton(bool(numero))
         return "Mover el ratón con las manos" if numero else "Soltar el ratón"
+
+    # ── Ventanas ──
+
+    @staticmethod
+    def _suyas(texto):
+        """Las ventanas de lo que ha nombrado, primero la de más arriba; sin nombre, la que tiene delante."""
+        abiertas = [v for v in ventanas() if (v[1] not in NO_SE_CIERRA or v[1] == "explorer") and v[2] != "Program Manager"]
+        if not texto:
+            actual = colocar.delante()
+            suya = next((v for v in abiertas if v[0] == actual), None) or next((v for v in abiertas if not colocar.minimizada(v[0])), None)
+            if suya is None:
+                raise NoPuedo("No hay ninguna ventana delante.")
+            return [suya[0]], "la ventana"
+        por_nombre = {}
+        for v, programa, titulo in abiertas:
+            for nombre in colocar.nombres_de(programa, titulo):
+                por_nombre.setdefault(nombre, []).append(v)
+        nombre = mas_parecido(texto, por_nombre)
+        if nombre is None:
+            raise NoPuedo(f"No veo {texto} abierto.")
+        return por_nombre[nombre], texto[:1].upper() + texto[1:]
+
+    def hacer_minimizar(self, texto, _donde, _numero):
+        suyas, visto = self._suyas(texto)
+        for v in suyas:
+            colocar.minimizar(v)
+        return f"Minimizar {visto}"
+
+    def hacer_maximizar(self, texto, _donde, _numero):
+        suyas, visto = self._suyas(texto)
+        colocar.maximizar(suyas[0])
+        return f"Maximizar {visto}"
+
+    def hacer_mostrar(self, texto, _donde, _numero):
+        suyas, visto = self._suyas(texto)
+        colocar.mostrar(suyas[0])
+        return f"Mostrar {visto}"
+
+    def hacer_mover_ventana(self, texto, donde, _numero):
+        lista = colocar.monitores()
+        if len(lista) < 2:
+            raise NoPuedo("Ahora solo hay una pantalla.")
+        suyas, visto = self._suyas(texto)
+        a = colocar.elegir(llano(donde), lista, colocar.pantalla_de(suyas[0]))
+        if a is None or not colocar.llevar(suyas[0], a):
+            raise NoPuedo(f"Windows no me deja mover {visto}.")
+        cual = f"pantalla {donde}" if donde and "otra" not in llano(donde) else "otra pantalla"
+        return f"Mover {visto} a la {cual}"
+
+    def hacer_callar(self, *_):
+        return "Callarme"  # quien lleva la charla la acaba: ver Voz
 
     def hacer_escritorio(self, *_):
         _tecla_windows("D")

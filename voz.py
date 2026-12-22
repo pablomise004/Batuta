@@ -29,6 +29,8 @@ RECUERDA = 900  # segundos en los que «¿y la de Francia?» todavía se entiend
 MEMORIA = 10  # cuántas frases tuyas, con su respuesta, se le recuerdan a Groq para seguir el hilo
 CONTESTA = 8.0  # segundos para decir que sí
 BAJA = 0.3  # a cuánto se queda el sonido mientras te escucha
+BAJA_SIGUE = 0.1  # y mientras espera por si sigues: sin haberle llamado, un vídeo no puede parecer tu voz
+POR_DEBAJO = 15  # decibelios: lo que suene así de más bajo que tú, en tu misma frase, es el fondo
 VOCES = {"alvaro": "es-ES-AlvaroNeural", "elvira": "es-ES-ElviraNeural", "ximena": "es-ES-XimenaNeural"}
 _A_QUIEN = r"(?:windows?|guindous?|winds|groq|grok|groc|grog|croc|crock|grock|brock)\b"
 # «Hoy Windows» solo vale al principio: en medio de una frase, seguramente habla de Windows
@@ -122,6 +124,7 @@ class Voz:
         self._bajado = None  # (cómo estaba, cómo se ha dejado)
         self._turno_sonido = asyncio.Lock()
         self._tu_voz = None  # a cuántos decibelios le llamaste
+        self._suena = None  # y a cuántos ha sonado la última frase
         self._boton = asyncio.Queue()
         self._antes = []  # (cuándo, frase, respuesta)
         self._callado = asyncio.Event()
@@ -287,15 +290,18 @@ class Voz:
     def poner(self, nivel):
         return self._sonido_hilo.submit(self._volumen.poner, nivel).result(3)
 
+    def _suena_ahora(self):
+        return self._sonido_hilo.submit(self._volumen.suena).result(3)
+
     def leer(self):
         return self._sonido_hilo.submit(self._volumen.leer).result(3)
 
-    async def _bajar_sonido(self):
+    async def _bajar_sonido(self, a=BAJA):
         async with self._turno_sonido:
-            antes = await asyncio.to_thread(self.leer)
+            antes = await asyncio.to_thread(self._suena_ahora)  # silenciado no se toca: al devolverlo, volvería a sonar
             if self._bajado is None and antes:
-                self._bajado = (antes, antes * BAJA)
-                await asyncio.to_thread(self.poner, antes * BAJA)
+                self._bajado = (antes, antes * a)
+                await asyncio.to_thread(self.poner, antes * a)
 
     async def _subir_sonido(self):
         async with self._turno_sonido:
@@ -319,7 +325,12 @@ class Voz:
         if seguro < SEGURO:
             return
         a, b = (desde + int(float(s) * MUESTRAS) for s in palabras[2:4])
-        if palabras[0] == "no":
+        if palabras[0] == "calla":  # «cállate», «basta»: en cualquier momento, sin esperar a Groq
+            if self._ahora["que"] in ("cuenta", "pregunta"):
+                self._boton.put_nowait(False)
+            elif self._ahora["que"] in ("oyendo", "pensando", "hablando"):
+                self._callar()
+        elif palabras[0] == "no":
             if self._ahora["que"] == "oyendo" and (self._charla is None or self._charla.done()):
                 self._poner("espera")
             elif self._ahora["que"] in ("cuenta", "pregunta"):
@@ -364,9 +375,10 @@ class Voz:
             espera = EMPIEZA
             while True:
                 paso = {}
-                self._poner("oyendo", nivel=0, sigue=espera == SIGUE)
-                await self._bajar_sonido()
-                frase = await self._frase(desde, hasta, sola, espera=espera, sigue=espera == SIGUE)
+                seguido = espera == SIGUE
+                self._poner("oyendo", nivel=0, sigue=seguido)
+                await self._bajar_sonido(BAJA_SIGUE if seguido else BAJA)
+                frase = await self._frase(desde, hasta, sola, espera=espera, sigue=seguido)
                 await self._subir_sonido()
                 if frase is None:
                     return
@@ -379,10 +391,21 @@ class Voz:
                     if pide is None:
                         self.ultimas.append({**paso, "respuesta": "No iba conmigo"})
                     return
-                self._poner("pensando", oido=pide)
+                if ordenes.es_parar(pide, seguido):
+                    self.ultimas.append({**paso, "respuesta": "Me callo"})
+                    return
+                if not seguido:
+                    self._poner("pensando", oido=pide)  # seguido, puede ser un vídeo: hasta saberlo no se enseña
                 t = time.monotonic()
-                respuesta, acciones = await self._cerebro.pensar(pide, self.recuerdo())
+                respuesta, acciones = await self._cerebro.pensar(pide, self.recuerdo(), seguido=seguido)
                 paso["ms"].append(round((time.monotonic() - t) * 1000))
+                if respuesta is None:
+                    self.ultimas.append({**paso, "respuesta": "No iba conmigo"})
+                    return
+                if any(a.get("que") == "callar" for a in acciones):
+                    self.ultimas.append({**paso, "respuesta": "Me callo"})
+                    return
+                self._tu_voz = self._suena or self._tu_voz  # así de fuerte hablas: lo que siga, parecido
                 pidio = []
 
                 async def preguntar(permiso):
@@ -437,12 +460,18 @@ class Voz:
         if llamada:
             self._tu_voz = float(np.percentile(llamada, 90))
         if self._tu_voz is not None:
-            liston = max(liston, self._tu_voz - 18)
+            liston = max(liston, self._tu_voz - (POR_DEBAJO - 4 if muestra.get("sigue") else 18))
+        self._suena = None
+        fuertes = []  # lo que ha sonado por encima del listón: tu frase
         ultima = None if sola else hasta  # la última vez que se te ha oído
         seguidos, mirado = 0, hasta
         while True:
             for fin, fuerza in s.fuerza(mirado):
-                seguidos = seguidos + 1 if fuerza > liston else 0
+                if fuerza > liston:
+                    fuertes.append(fuerza)
+                    if len(fuertes) >= 5:  # ya se sabe cómo suenas: un vídeo que siga por debajo no alarga la frase
+                        self._suena = float(np.percentile(fuertes, 85))
+                seguidos = seguidos + 1 if fuerza > max(liston, (self._suena or 0) - POR_DEBAJO) else 0
                 if seguidos >= 2:
                     ultima = fin
                 mirado = fin

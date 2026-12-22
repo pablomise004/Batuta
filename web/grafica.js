@@ -1,6 +1,6 @@
 "use strict";
 
-// Lo que Batuta lee de tu mano, dibujado según pasa: la altura de los dedos y lo que hace la página, lo cerca que
+// Lo que Batuta lee de tu mano, dibujado según pasa: hacia dónde apuntan los dedos y lo que hace la página, lo cerca que
 // está cada dedo del pulgar, o lo cerrada que está la mano y el volumen. Usa $, color, cifra, GESTOS y PINZAS de visor.js.
 
 const VENTANA = 12000; // milisegundos a la vista
@@ -8,7 +8,7 @@ const MODO = { dos: "scroll", pinza_indice: "clics", pinza_corazon: "clics", pin
 const VISTAS = {
   scroll: {
     texto: "Si los dedos se mueven de golpe, la página los sigue. Despacio no hace nada: es que vuelves a tu postura.",
-    leyenda: [["Altura de los dedos", "indice"], ["De dónde salieron", "corazon"], ["Lo que se mueve la página", "menique"]],
+    leyenda: [["Hacia dónde apuntan", "indice"], ["Quieto", "corazon"], ["Lo que se mueve la página", "menique"]],
   },
   clics: {
     texto: "Lo separado que está cada dedo del pulgar. Por debajo de la raya es que se tocan.",
@@ -62,7 +62,7 @@ function ponerVista(cual) {
 const papel = $("grafica");
 const c = papel.getContext("2d");
 const LETRA = '13px "Segoe UI Variable Text", "Segoe UI", sans-serif';
-let escala = null; // [abajo, arriba] de la altura de los dedos: cambia poco a poco para que no dé saltos
+let escala = null; // [abajo, arriba] de hacia dónde apuntan los dedos
 
 /** Una curva con huecos donde no hay dato. `tono` puede depender de cada lectura. */
 function curva(datos, x, y, valor, tono, grosor = 2.5, aSaltos = false) {
@@ -136,10 +136,7 @@ function dibujarGrafica(ahora) {
     const base = H - 42;
     const alturas = muestras.map((d) => d.altura).filter((v) => v !== null && v !== undefined);
     if (alturas.length) {
-      let [min, max] = [Math.min(...alturas), Math.max(...alturas)];
-      const falta = Math.max(1.6 - (max - min), 0) / 2; // quieta, que el temblor no parezca un terremoto
-      [min, max] = [min - falta, max + falta];
-      escala = escala ? [escala[0] + (min - escala[0]) * 0.08, escala[1] + (max - escala[1]) * 0.08] : [min, max];
+      escala = [-1, 1]; // de los dedos del todo abajo a del todo arriba
       const y = (v) => base - 46 - ((v - escala[0]) / (escala[1] - escala[0])) * (base - 46 - ARRIBA);
       c.setLineDash([2, 5]);
       curva(muestras, x, y, (d) => d.centro, color("corazon"), 2, true);
@@ -196,7 +193,7 @@ function dibujarGrafica(ahora) {
   }
   const por = (v) => (v === null || v === undefined ? "–" : `${cifra(v * 100)} %`);
   const valores = !d ? [] : vista === "scroll"
-    ? [d.altura === null || d.centro === null ? "–" : `${cifra(Math.abs(d.altura - d.centro), 1)} palmas ${d.altura < d.centro ? "por debajo" : "por encima"}`, "", d.pagina ? `${d.pagina > 0 ? "sube" : "baja"}, ${cifra(Math.abs(d.pagina))} líneas/s` : "quieta"]
+    ? [d.altura === null || d.centro === null ? "–" : `${Math.round(Math.min(Math.abs(d.altura - d.centro), 1) * 100)} % hacia ${d.altura < d.centro ? "abajo" : "arriba"}`, "", d.pagina ? `${d.pagina > 0 ? "sube" : "baja"}, ${cifra(Math.abs(d.pagina))} líneas/s` : "quieta"]
     : vista === "clics" ? PINZAS.map((_, i) => por(d.pinzas?.[i]))
     : [por(d.garra), d.volumen === null || d.volumen === undefined ? "–" : `${d.volumen} %`];
   [...$("grafica-leyenda").children].forEach((li, i) => {
