@@ -42,11 +42,11 @@ def dibujar(bandeja=False):
         lienzo[..., :3] = np.where(alfa > 0, (color * a + lienzo[..., :3] * fondo * (1 - a)) / np.maximum(alfa, 1e-6), 0)
         lienzo[..., 3:] = alfa
 
-    # Baldosa con esquinas suaves, en gris neutro
-    baldosa = ((np.abs(x) / 0.94) ** 5 + (np.abs(y) / 0.94) ** 5) ** 0.2 * 0.94 - 0.94
-    luz = (0.17 - 0.08 * (y + 1) / 2)[..., None]
+    # La misma baldosa que las demás aplicaciones (Clima, Trenes, Mar…): lisa, #12202b, con las esquinas a 7/32
     if not bandeja:
-        pintar(baldosa, luz * np.ones(3))
+        r = 7 / 16
+        dx, dy = np.abs(x) - 1 + r, np.abs(y) - 1 + r
+        pintar(np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) + np.minimum(np.maximum(dx, dy), 0) - r, np.array([18, 32, 43]) / 255)
 
     # La estela: gotas que se funden, del verde del índice al ámbar
     gotas = circulo(-0.60, 0.02, 0.085)

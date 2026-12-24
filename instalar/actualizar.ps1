@@ -26,6 +26,25 @@ Copy-Item "$batuta\*.py" $codigo -Exclude pruebas.py
 Copy-Item "$batuta\web\*" "$codigo\web" -Recurse -Force
 Copy-Item "$batuta\modelos\*" "$codigo\modelos" -Force
 Copy-Item "$batuta\isla\principal.js", "$batuta\isla\puente.js", "$batuta\isla\bandeja.ico" "$app\app"
+# El icono va dentro de Batuta.exe: solo se toca si ha cambiado, y con Batuta cerrada
+$icono = "$PSScriptRoot\salida\batuta.ico"
+$sello = "$app\batuta.ico"
+New-Item -ItemType Directory -Force (Split-Path $icono) | Out-Null
+& "$batuta\.venv\Scripts\python.exe" -B "$PSScriptRoot\icono.py" $icono
+if (-not (Test-Path $sello) -or (Get-FileHash $icono).Hash -ne (Get-FileHash $sello).Hash) {
+  $exe = Join-Path (Split-Path $app -Parent) 'Batuta.exe'
+  if (Get-Process Batuta -ErrorAction SilentlyContinue) { 'El icono no se ha cambiado: cierra Batuta y repite' }
+  else {
+    $version = [regex]::Match((Get-Content "$PSScriptRoot\empaquetar.py" -Raw), 'VERSION = "([\d.]+)"').Groups[1].Value
+    Copy-Item $exe "$exe.nuevo" -Force
+    & node "$PSScriptRoot\rotular.cjs" "$exe.nuevo" $icono $version
+    if ($LASTEXITCODE -ne 0) { Remove-Item "$exe.nuevo"; throw 'No se ha podido poner el icono' }
+    Move-Item "$exe.nuevo" $exe -Force
+    Copy-Item $icono $sello -Force
+    & ie4uinit.exe -show # que Windows vuelva a mirar los iconos
+    'Icono cambiado'
+  }
+}
 # Con que nombre y dibujo salen sus notificaciones (igual que en batuta.nsi)
 $avisos = 'HKCU:\Software\Classes\AppUserModelId\Batuta'
 New-Item $avisos -Force | Out-Null
