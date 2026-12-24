@@ -61,7 +61,7 @@ function ponerVista(cual) {
 
 const papel = $("grafica");
 const c = papel.getContext("2d");
-const LETRA = '13px "Segoe UI Variable Text", "Segoe UI", sans-serif';
+const LETRA = '13px Geist, "Segoe UI", sans-serif';
 let escala = null; // [abajo, arriba] de hacia dónde apuntan los dedos
 
 /** Una curva con huecos donde no hay dato. `tono` puede depender de cada lectura. */
@@ -222,9 +222,14 @@ $("grafica-parar").onclick = () => {
 papel.onpointermove = (ev) => (raton = ev.offsetX);
 papel.onpointerleave = () => (raton = null);
 
-let aLaVista = true;
-new IntersectionObserver(([e]) => (aLaVista = e.isIntersecting)).observe(papel);
-(function pintarGrafica(ahora) {
-  if (aLaVista && (ultimo.camara === "encendida" || parada)) dibujarGrafica(ahora);
+let aLaVista = false;
+function pintarGrafica(ahora) {
+  if (!aLaVista) return;
+  if (ultimo.camara === "encendida" || parada) dibujarGrafica(ahora);
   requestAnimationFrame(pintarGrafica);
-})(performance.now());
+}
+new IntersectionObserver(([e]) => {
+  const antes = aLaVista;
+  aLaVista = e.isIntersecting;
+  if (aLaVista && !antes) requestAnimationFrame(pintarGrafica);
+}).observe(papel);

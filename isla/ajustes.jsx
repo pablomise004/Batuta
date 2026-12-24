@@ -77,7 +77,7 @@ const CONTESTA = [{ id: true, texto: "En alto" }, { id: false, texto: "Escrito" 
 const NO_OYE = { sin_micro: "No oigo ningún micrófono", sin_idioma: "A Windows le falta el reconocimiento de voz en español" };
 const TAMANOS = [{ id: "chico", texto: "Pequeño" }, { id: "grande", texto: "Grande" }];
 
-export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, alReves, mano, ajustar, arranque, arrancar, voz, clave, gustosVoz, gustarVoz, ponerClave, alMovil }) {
+export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibujo, alCerrar, porDentro, otraPantalla, salir, alReves, mano, ajustar, arranque, arrancar, voz, clave, gustosVoz, gustarVoz, ponerClave, alMovil, carpetas, mandarCarpetas }) {
   // Salir pide un segundo clic, para no cerrarla sin querer
   const [seguro, preguntar] = useState(0);
   useEffect(() => {
@@ -125,6 +125,14 @@ export const Ajustes = memo(function Ajustes({ gustos, cambiar, pantallas, Dibuj
         <div><h3>Mano que manda</h3><Opciones nombre="Mano que manda" opciones={MANOS} valor={mano} alElegir={(cual) => ajustar({ mano: cual })} /></div>
         <div><h3>Scroll</h3><Opciones nombre="Hacia dónde va el scroll" opciones={SENTIDOS} valor={alReves} alElegir={(si) => ajustar({ al_reves: si })} /></div>
       </div>
+      {carpetas && (
+        <div className="linea"><h3>Carpetas en el escritorio</h3>
+          <div className="junto">
+            {carpetas.cuantas > 0 && <Opciones nombre="Carpetas en el escritorio" opciones={SI_O_NO} valor={carpetas.si} alElegir={mandarCarpetas} />}
+            <button className="suelto" onClick={() => { mandarCarpetas("nueva"); alCerrar(); }}><Dibujo de="carpeta" />Nueva</button>
+          </div>
+        </div>
+      )}
       {arranque !== null && (
         <div className="linea"><h3>Arrancar con Windows</h3><Opciones nombre="Arrancar con Windows" opciones={SI_O_NO} valor={arranque} alElegir={arrancar} /></div>
       )}

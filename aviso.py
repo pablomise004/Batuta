@@ -55,6 +55,8 @@ def explicar(codigo, borde=None, velocidad=0.0):
 class Aviso(threading.Thread):
     """Tk solo funciona bien si todo pasa en un mismo hilo, así que vive en el suyo."""
 
+    # Milisegundos entre una mirada y la siguiente: cámara apagada, sin nada que enseñar y enseñando algo
+    APAGADO, ATENTO, DIBUJANDO = 400, 33, 16
     FONDO, TEXTO, ACENTO, PISTA = "#1b1b1b", "#f1f1f1", "#ffb224", "#3a3a3a"
 
     def __init__(self, raton):
@@ -64,6 +66,7 @@ class Aviso(threading.Thread):
         self._bordes = {}  # cuánto se sale la mano por cada lado, de 0 a 1
         self._codigo, self._desde, self._visible = None, 0.0, False
         self._salir = False
+        self.cada = self.APAGADO
 
     def poner(self, codigo, texto, progreso=0.0, bordes=None):
         self._datos, self._bordes = (codigo, texto, progreso), bordes or {}
@@ -127,8 +130,10 @@ class Aviso(threading.Thread):
             # Se vuelve transparente en vez de cerrarse: mostrar una ventana puede robar el foco
             self._v.attributes("-alpha", 0.95 if mostrar else 0.0)
         bordes = {} if codigo == "fuera" and edad > DURA_PAUSA else self._bordes
-        self._resplandor.paso(bordes, self._raton.pantalla_de(*Raton.posicion()))
-        self._v.after(16, self._latido)
+        dibuja = mostrar or any(bordes.values()) or self._resplandor.se_ve
+        if dibuja:
+            self._resplandor.paso(bordes, self._raton.pantalla_de(*Raton.posicion()))
+        self._v.after(self.DIBUJANDO if dibuja else self.cada, self._latido)
 
     def _dibujar(self, texto, progreso):
         if self._letrero["text"] != texto:

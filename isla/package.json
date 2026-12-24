@@ -5,7 +5,7 @@
   "description": "La ventana flotante de Batuta",
   "main": "principal.js",
   "scripts": {
-    "build": "esbuild isla.jsx --bundle --minify --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=../web/isla.js"
+    "build": "construir.bat"
   },
   "dependencies": {
     "framer-motion": "11.18.2",

@@ -28,7 +28,7 @@ class Musica:
     def empezar(self):
         if self._proceso is None and construir():
             self._proceso = self._abrir()
-            threading.Thread(target=self._leer, daemon=True).start()
+            threading.Thread(target=self._leer, daemon=True, name="la música").start()
 
     @staticmethod
     def _abrir():

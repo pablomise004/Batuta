@@ -8,7 +8,7 @@ import { Recuadro } from "./vista.jsx";
 import { Gotas, Habla, hablando, useAltavoz } from "./voz.jsx";
 
 // Fuera de la ventana de Electron (en un navegador, para probar) no hay a quién avisar
-const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), clave: () => window.open("/#voz"), telefono: () => window.open("/#movil"), asomar() {}, alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
+const ventana = window.ventana ?? { medida() {}, lista() {}, otraPantalla() {}, alCambiarPantallas() {}, latido() {}, visor: () => window.open("/"), clave: () => window.open("/#voz"), telefono: () => window.open("/#movil"), asomar() {}, carpetas() {}, alCambiarCarpetas: (aviso) => aviso({ si: true, cuantas: 2 }), alMudarse() {}, alSaludar() {}, ocultar() {}, alOcultarse() {}, estado() {}, alOrdenar() {}, arrancar() {}, alCambiarArranque() {}, alPasarPorEncima: (aviso) => (document.onclick = (ev) => aviso(!!ev.target.closest(".todo"))) };
 
 // ── Dibujos ──
 
@@ -36,6 +36,7 @@ const TRAZOS = {
   micro: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" /></>,
   salir: <path d="M12 3.500v8M7 6.500a7.500 7.500 0 1 0 10 0" />,
   telefono: <path d="M8.500 3h7A1.500 1.500 0 0 1 17 4.500v15a1.500 1.500 0 0 1-1.500 1.500h-7A1.500 1.500 0 0 1 7 19.500v-15A1.500 1.500 0 0 1 8.500 3zM11 17.800h2" />,
+  carpeta: <path d="M3 8a2.500 2.500 0 0 1 2.500-2.500h3.300c.7 0 1.300.300 1.800.800l1 1.200h6.900A2.500 2.500 0 0 1 21 10v6.500a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 16.500zM12 11v5M9.500 13.500h5" />,
   musica: <path d="M9 17.5V6l9-2v11.5M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0zM18 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0z" />,
 };
 // La batuta es la del icono de la aplicación (la hace instalar/icono.py)
@@ -117,6 +118,7 @@ function useBatuta() {
           if (llega.voz) hablar(llega.voz);
           if (llega.movil) ponerTelefono(llega.movil.moviles.find((m) => m.conectado)?.nombre ?? null);
           if (llega.audio) decir({ mp3: llega.audio });
+          if (llega.carpeta) ventana.carpetas(llega.carpeta);
           return;
         }
         const largo = new DataView(data).getUint32(0, true);
@@ -236,6 +238,7 @@ function Isla() {
   const [mudando, mudar] = useState(false);
   const [oculta, esconder] = useState(false);
   const [arranque, saberArranque] = useState(null); // null: no se puede elegir
+  const [carpetas, contarCarpetas] = useState(null); // { si, cuantas }
   const [medida, medir] = useState({ width: 44, height: 44 });
   const [panel, medirPanel] = useState({ ancho: 428, alto: 400 });
   const [pantallas, contarPantallas] = useState(1);
@@ -310,6 +313,7 @@ function Isla() {
     ventana.alCambiarPantallas(contarPantallas);
     ventana.alOcultarse((si) => { esconder(si); if (si) abrir(null); });
     ventana.alCambiarArranque(saberArranque);
+    ventana.alCambiarCarpetas(contarCarpetas);
     ventana.alOrdenar(mandar);
     ventana.lista();
     ventana.alMudarse((llega) => mudar(!llega));
@@ -333,7 +337,7 @@ function Isla() {
   }, [cancion]);
   useEffect(() => { if (gustos.musica !== "nada") pedir("solo", gustos.musica === "spotify" ? 1 : 0); }, [gustos.musica, e.camara === "desconectada"]);
 
-  const conImagen = gustos.vista === "camara" || gustos.vista === "tenue";
+  const conImagen = conRecuadro && (gustos.vista === "camara" || gustos.vista === "tenue"); // sin recuadro, ni se prepara
   useEffect(() => { mandar({ imagen: conImagen }); }, [conImagen, e.camara === "desconectada"]);
 
   useEffect(() => {
@@ -371,7 +375,7 @@ function Isla() {
   const conectado = telefono && <span className="telefono" role="img" aria-label={`Conectado: ${telefono}`} title={`Conectado: ${telefono}`}><Dibujo de="telefono" /></span>;
 
   return (
-    <motion.div className={`todo ${mudando ? "mudando" : ""}`} style={{ scale: aplasta }}>
+    <motion.div className={`todo ${mudando ? "mudando" : ""} ${oculta && !habla ? "dormida" : ""}`} style={{ scale: aplasta }}>
       <Fondo {...{ ancho, alto, caida, medida, abierto, panel, clic, encima, tono, mini }} cuantas={cuantos}
         carga={e.aviso?.codigo === "arrastrando" || e.aviso?.codigo === "armado" ? 1 : vista.icono === "puno" ? 0 : vista.carga ?? 0} />
 
@@ -441,7 +445,7 @@ function Isla() {
             initial={{ opacity: 0, y: quieto ? 0 : -10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.24, delay: quieto ? 0 : 0.16, ease: SALIDA }}>
             <div className="dentro-panel" ref={dentroPanel}>
-              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} alReves={e.ajustes?.al_reves ?? false} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} voz={voz.que} clave={!!voz.clave} gustosVoz={voz.gustos} gustarVoz={gustarVoz} ponerClave={ventana.clave} alMovil={ventana.telefono} />
+              <Ajustes gustos={gustos} cambiar={cambiar} pantallas={pantallas} Dibujo={Dibujo} alCerrar={cerrarAjustes} porDentro={ventana.visor} otraPantalla={ventana.otraPantalla} salir={salir} alReves={e.ajustes?.al_reves ?? false} mano={e.ajustes?.mano ?? "derecha"} ajustar={ajustar} arranque={arranque} arrancar={ventana.arrancar} voz={voz.que} clave={!!voz.clave} gustosVoz={voz.gustos} gustarVoz={gustarVoz} ponerClave={ventana.clave} alMovil={ventana.telefono} carpetas={carpetas} mandarCarpetas={ventana.carpetas} />
             </div>
           </motion.section>
         )}

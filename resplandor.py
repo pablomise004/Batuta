@@ -141,6 +141,10 @@ class Resplandor:
         for lado in self._lados:
             lado.paso(fuerzas.get(lado.lado, 0.0), pantalla)
 
+    @property
+    def se_ve(self):
+        return any(lado._puesta for lado in self._lados)
+
     def cerrar(self):
         for lado in self._lados:
             lado.cerrar()

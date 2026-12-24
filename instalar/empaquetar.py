@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 import oido  # noqa: E402
 from musica import construir  # noqa: E402
 
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 AQUI = Path(__file__).parent
 BATUTA = AQUI.parent
 SALIDA = AQUI / "salida"
@@ -53,8 +53,8 @@ def main():
     subprocess.run(["node", AQUI / "rotular.cjs", APP / "Batuta.exe", icono, VERSION], check=True)
     ventana = APP / "resources/app"
     ventana.mkdir(parents=True)
-    for f in ("principal.js", "puente.js", "bandeja.ico"):
-        shutil.copy2(BATUTA / "isla" / f, ventana)
+    for f in (*(BATUTA / "isla").glob("*.js"), BATUTA / "isla/bandeja.ico"):
+        shutil.copy2(f, ventana)
     (ventana / "package.json").write_text(f'{{"name":"batuta","productName":"Batuta","version":"{VERSION}","main":"principal.js"}}')
 
     print("Python y librerías")

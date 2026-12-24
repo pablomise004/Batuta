@@ -24,7 +24,7 @@ import colocar
 MUCHAS = 4  # acciones de una vez
 
 QUE_HACE = {
-    "abrir": "abre un programa, un juego o una carpeta (descargas, documentos, escritorio, imágenes, música, vídeos). texto: su nombre",
+    "abrir": "abre un programa, un juego o una carpeta (descargas, documentos, escritorio, imágenes, música, vídeos, o una de las suyas: «carpeta Juegos»). texto: su nombre",
     "web": "abre una página. texto: su dirección, como youtube.com. donde: el navegador, solo si lo nombra",
     "buscar": "busca algo. texto: qué. donde: google, youtube, spotify, mapas, imágenes, wikipedia o amazon",
     "volumen": "pone el volumen del ordenador. numero: de 0 a 100",
@@ -201,6 +201,8 @@ class Ordenes:
     def __init__(self, motor, musica, volumen):
         self._motor, self._musica, self._volumen = motor, musica, volumen
         self._programas, self._vistos = {}, -1e9
+        self.suyas = dict  # las carpetas que ha puesto en el escritorio: {nombre: identificador}
+        self.ensenar_carpeta = None
 
     def hacer(self, accion):
         """Hace una acción y cuenta qué ha hecho. Puede acabar en NoPuedo o ConPermiso."""
@@ -217,18 +219,27 @@ class Ordenes:
     def programas(self):
         """Los del menú Inicio: {nombre: cómo se abre}. Tarda unos segundos, así que se guarda un rato."""
         if time.monotonic() - self._vistos > 900:
-            orden = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"
-            powershell = SISTEMA / "WindowsPowerShell/v1.0/powershell.exe"
             try:
-                sale = subprocess.run([powershell, "-NoProfile", "-Command", orden], capture_output=True, timeout=25, creationflags=SIN_VENTANA).stdout
-                lista = json.loads(sale.decode("utf-8", "replace"))
-                self._programas = {p["Name"]: p["AppID"] for p in lista if not NO_SE_ABRE.search(llano(p["Name"])) and not p["AppID"].startswith("http")}
+                self._programas = self.del_menu()
                 self._vistos = time.monotonic()
             except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired):
                 pass  # vale la lista de antes
         return self._programas
 
+    @staticmethod
+    def del_menu():
+        orden = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"
+        powershell = SISTEMA / "WindowsPowerShell/v1.0/powershell.exe"
+        sale = subprocess.run([powershell, "-NoProfile", "-Command", orden], capture_output=True, timeout=25, creationflags=SIN_VENTANA).stdout
+        lista = json.loads(sale.decode("utf-8", "replace"))
+        return {p["Name"]: p["AppID"] for p in lista if not NO_SE_ABRE.search(llano(p["Name"])) and not p["AppID"].startswith("http")}
+
     def hacer_abrir(self, texto, _donde, _numero):
+        pide, suyas = llano(texto), self.suyas()
+        cual = mas_parecido(pide.removeprefix("carpeta ").removeprefix("de "), suyas)
+        if cual and (pide.startswith("carpeta ") or llano(cual) == pide):
+            self.ensenar_carpeta(suyas[cual])
+            return f"Abrir la carpeta {cual}"
         carpeta = CARPETAS.get(llano(texto).removeprefix("carpeta ").removeprefix("de "))
         if carpeta:
             subprocess.Popen([SISTEMA.parent / "explorer.exe", f"shell:{carpeta}"])

@@ -1,13 +1,13 @@
 // La ventana flotante: transparente, siempre encima y sin robar el foco.
 // Lo que se ve dentro lo sirve Batuta en /web/isla.html; aquí solo está la ventana.
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, shell, Tray } = require("electron");
+const { app, BrowserWindow, crashReporter, dialog, ipcMain, Menu, nativeTheme, net, powerMonitor, screen, shell, Tray } = require("electron");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const BATUTA = "http://localhost:8777";
+const BATUTA = `http://localhost:${process.env.BATUTA_PUERTO || 8777}`; // otro, solo para probar sin tocar la instalada
 const ANCHO = 600, ALTO = 830; // hueco de sobra para que la isla crezca dentro
-const SIN_BATUTA = 6000; // si Batuta no contesta en este tiempo, la ventana se cierra
+const SIN_BATUTA = 8000; // sin noticias en este tiempo, se mira qué pasa
 
 // Instalada, esta ventana es la aplicación y arranca ella el motor. Si no, la abre batuta.py.
 const INSTALADA = app.isPackaged;
@@ -15,30 +15,80 @@ const DATOS = INSTALADA ? path.join(app.getPath("appData"), "Batuta") : path.joi
 app.setPath("userData", DATOS);
 app.setAppUserModelId("Batuta"); // el nombre que sale en las notificaciones
 
+const { anotar, ...diario } = require("./sucesos.js")(DATOS);
+crashReporter.start({ uploadToServer: false }); // si se cae la ventana, el porqué se guarda aquí; no sale del ordenador
+process.on("uncaughtException", (e) => anotar(`Error en la ventana: ${e.stack ?? e}`, "fallo"));
+process.on("unhandledRejection", (e) => anotar(`Error en la ventana: ${e?.stack ?? e}`, "fallo"));
+
+const MOTOR = path.join(process.resourcesPath, "motor");
+const carpetas = require("./carpetas.js")({
+  datos: DATOS, web: BATUTA, anotar,
+  python: INSTALADA ? path.join(MOTOR, "python", "python.exe") : path.join(__dirname, "..", ".venv", "Scripts", "python.exe"),
+  ayudante: INSTALADA ? path.join(MOTOR, "codigo", "escritorio.py") : path.join(__dirname, "..", "escritorio.py"),
+});
+
 let ventana;
+let cierre = null; // por qué se está cerrando, si se está cerrando
 let visto = Date.now() + (INSTALADA ? 120000 : 0); // el motor tarda unos segundos en estar listo, y más con el ordenador recién encendido
 
 if (!app.requestSingleInstanceLock()) app.exit();
 // Al volver a abrir Batuta cuando ya está en marcha, la isla salta para que veas dónde está
 app.on("second-instance", () => (oculta ? mostrar() : ventana?.webContents.send("saludo")));
 
+let motor = null, arrancado = 0;
+const caidas = []; // cuándo se ha caído el motor
+
 function arrancarMotor() {
-  fs.mkdirSync(DATOS, { recursive: true });
-  const registro = path.join(DATOS, "registro.txt");
-  const carpeta = path.join(process.resourcesPath, "motor");
+  const registro = diario.registroNuevo();
   const salida = fs.openSync(registro, "w");
-  const motor = spawn(path.join(carpeta, "python", "python.exe"), ["-X", "utf8", path.join(carpeta, "codigo", "batuta.py"), "--desde-app"], {
+  arrancado = Date.now();
+  motor = spawn(path.join(MOTOR, "python", "python.exe"), ["-X", "utf8", path.join(MOTOR, "codigo", "batuta.py"), "--desde-app"], {
     cwd: DATOS, windowsHide: true, stdio: ["pipe", salida, salida],
     env: { ...process.env, BATUTA_DATOS: DATOS, PYTHONDONTWRITEBYTECODE: "1" },
   });
   // Al irse la aplicación, por lo que sea, se cierra esta entrada y el motor apaga la cámara y acaba
   motor.on("error", (e) => avisarFallo(e.message));
-  motor.on("exit", (codigo) => (codigo ? avisarFallo(fs.readFileSync(registro, "utf8").trim().split("\n").slice(-4).join("\n")) : app.quit()));
+  motor.on("exit", (codigo) => {
+    fs.closeSync(salida);
+    motor = null;
+    if (!codigo || cierre) return cerrarse(cierre ?? "lo has pedido");
+    const final = diario.final(registro);
+    anotar(`Se ha caído el motor a los ${Math.round((Date.now() - arrancado) / 1000)} s (0x${(codigo >>> 0).toString(16)}): ${final || "sin más datos"}`, "fallo");
+    // Una caída suelta no te deja sin Batuta: vuelve sola. Si no deja de caerse, algo va mal de verdad
+    caidas.push(Date.now());
+    if (caidas.filter((t) => Date.now() - t < 600000).length > 3) return avisarFallo(final);
+    visto = Date.now() + 60000;
+    setTimeout(arrancarMotor, 1000);
+  });
+}
+
+function cerrarse(motivo) {
+  cierre = motivo;
+  app.quit();
+}
+
+/** No hay noticias: o se ha quedado colgada la página de la isla, o el motor. Se arregla lo que sea, sin cerrar. */
+let mudo = 0;
+async function averiguar() {
+  visto = Date.now(); // otra oportunidad antes de volver a mirar
+  if (!INSTALADA) return cerrarse("se ha ido el motor");
+  const contesta = await net.fetch(`${BATUTA}/web/isla.html`, { signal: AbortSignal.timeout(5000) }).then((r) => r.ok, () => false);
+  if (cierre) return;
+  mudo = contesta ? 0 : mudo + 1;
+  if (contesta) {
+    anotar("La isla ha dejado de contestar: se vuelve a cargar", "fallo");
+    cargar();
+  } else if (mudo > 2 && motor) {
+    anotar("El motor ha dejado de contestar: se vuelve a arrancar", "fallo");
+    mudo = 0;
+    motor.kill();
+  }
 }
 
 function avisarFallo(motivo) {
   ventana?.hide();
   dialog.showErrorBox("Batuta no ha podido arrancar", `${motivo}\n\nEl detalle está en ${path.join(DATOS, "registro.txt")}`);
+  diario.cerrar("no se podía seguir");
   app.exit(1);
 }
 
@@ -104,6 +154,7 @@ function ponerArranque(si) {
 
 function salir() {
   ventana.webContents.send("orden", { cerrar: true });
+  cierre = "lo has pedido";
   setTimeout(() => app.quit(), 1500); // si el motor no contesta, se cierra igual
 }
 
@@ -117,6 +168,9 @@ function pintarBandeja() {
     { type: "separator" },
     { label: "Cámara", type: "checkbox", checked: encendida, enabled: lista, click: ordena({ camara: !encendida }) },
     { label: "Mover mi ratón", type: "checkbox", checked: !!estado.raton, enabled: encendida, click: ordena({ raton: !estado.raton }) },
+    { type: "separator" },
+    ...(carpetas.cuantas ? [{ label: "Carpetas en el escritorio", type: "checkbox", checked: carpetas.si, click: () => carpetas.poner(!carpetas.si) }] : []),
+    { label: "Nueva carpeta en el escritorio", click: carpetas.nueva },
     { type: "separator" },
     ...(INSTALADA ? [{ label: "Arrancar con Windows", type: "checkbox", checked: arranca(), click: () => ponerArranque(!arranca()) }] : []),
     { label: "Salir", click: salir },
@@ -158,13 +212,21 @@ function crear() {
   ventana.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   ventana.webContents.on("will-navigate", (e) => e.preventDefault());
   ventana.webContents.on("did-fail-load", () => setTimeout(cargar, 300)); // Batuta aún está arrancando
-  ventana.on("closed", () => app.quit());
+  ventana.webContents.on("render-process-gone", (_, { reason, exitCode }) => {
+    if (cierre) return;
+    anotar(`Se ha caído la isla (${reason}, ${exitCode}): se vuelve a cargar`, "fallo");
+    setTimeout(cargar, 500);
+  });
+  ventana.on("unresponsive", () => anotar("La isla no responde", "fallo"));
+  ventana.on("responsive", () => anotar("La isla vuelve a responder"));
+  ventana.on("closed", () => cerrarse(cierre ?? "se ha cerrado la ventana"));
   cargar();
 }
 
 const cargar = () => !ventana.isDestroyed() && ventana.loadURL(`${BATUTA}/web/isla.html`);
 
 function recolocar() {
+  carpetas.recolocar();
   if (ventana.isDestroyed()) return;
   ventana.setBounds(sitio(pantallaSuya()));
   ventana.webContents.send("pantallas", screen.getAllDisplays().length);
@@ -185,9 +247,13 @@ function cambiarPantalla() {
 // Con una ventana que se atraviesa no llegan avisos del ratón: se mira dónde está el cursor
 let medida = { ancho: 0, alto: 0 };
 let encima = false;
+let cursor = { x: NaN, y: NaN };
 function mirarCursor() {
-  if (oculta && !asomada) return;
   const p = screen.getCursorScreenPoint();
+  carpetas.cursor(p);
+  if (oculta && !asomada) return;
+  if (p.x === cursor.x && p.y === cursor.y && medida === cursor.medida) return;
+  cursor = { ...p, medida };
   const v = ventana.getBounds();
   const dentro = Math.abs(p.x - (v.x + v.width / 2)) <= medida.ancho / 2 && p.y >= v.y && p.y <= v.y + medida.alto;
   if (dentro === encima) return;
@@ -198,21 +264,45 @@ function mirarCursor() {
 
 app.whenReady().then(() => {
   if (!app.hasSingleInstanceLock()) return;
+  diario.abrir(app.getVersion());
   if (INSTALADA) arrancarMotor();
   crear();
   crearBandeja();
+  carpetas.alCambiar(contarCarpetas);
+  carpetas.empezar();
   let tic = Date.now();
   setInterval(() => {
     if (ventana.isDestroyed()) return;
     const ahora = Date.now();
-    if (ahora - tic > 3000) visto = ahora + 20000; // el ordenador ha estado suspendido: hay que dar tiempo a todos
+    if (ahora - tic > 3000) {
+      visto = ahora + 20000; // el ordenador ha estado suspendido o ahogado: hay que dar tiempo a todos
+      anotar(`Batuta ha estado parada ${Math.round((ahora - tic) / 1000)} s: suspensión, u ordenador muy cargado`);
+    }
     tic = ahora;
     mirarCursor();
-    if (Date.now() - visto > SIN_BATUTA) app.quit();
+    if (!cierre && ahora - visto > SIN_BATUTA) averiguar();
   }, 60);
+  setInterval(diario.sigue, 60000);
+  powerMonitor.on("suspend", () => anotar("El ordenador se suspende"));
+  powerMonitor.on("resume", () => anotar("El ordenador vuelve"));
+  powerMonitor.on("shutdown", () => (cierre ??= "se apaga el ordenador"));
   for (const suceso of ["display-added", "display-removed", "display-metrics-changed"]) screen.on(suceso, recolocar);
 });
-app.on("window-all-closed", () => app.quit());
+app.on("child-process-gone", (_, { type, reason, exitCode }) => reason !== "clean-exit" && !cierre && anotar(`Se ha caído una parte de la ventana: ${type} (${reason}, ${exitCode})`, "fallo"));
+app.on("window-all-closed", () => cerrarse(cierre ?? "se ha cerrado la ventana"));
+app.on("before-quit", () => carpetas.cerrar());
+app.on("will-quit", () => diario.cerrar(cierre ?? "lo ha pedido Windows"));
+
+const contarCarpetas = () => {
+  pintarBandeja();
+  if (!ventana.isDestroyed()) ventana.webContents.send("carpetas", { si: carpetas.si, cuantas: carpetas.cuantas });
+};
+ipcMain.on("carpetas", (evento, que) => {
+  if (evento.sender !== ventana.webContents) return;
+  if (typeof que === "boolean") carpetas.poner(que);
+  else if (que === "nueva") carpetas.nueva();
+  else carpetas.llamar(String(que));
+});
 
 ipcMain.on("medida", (_, ancho, alto) => (medida = { ancho: +ancho || 0, alto: +alto || 0 }));
 ipcMain.on("latido", () => (visto = Math.max(visto, Date.now())));
@@ -220,6 +310,7 @@ ipcMain.on("lista", () => {
   recolocar();
   ventana.webContents.send("oculta", oculta);
   if (INSTALADA) ventana.webContents.send("arranque", arranca());
+  contarCarpetas();
 });
 ipcMain.on("ocultar", ocultar);
 ipcMain.on("arrancar", (_, si) => ponerArranque(si === true));

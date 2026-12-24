@@ -1,5 +1,6 @@
 """El micrófono y `oido/oido.exe`, que espera a que le llames. Aquí no sale nada a internet."""
 
+import atexit
 import subprocess
 import threading
 import time
@@ -11,21 +12,37 @@ BLOQUE = 1280  # 80 ms
 
 
 class Microfono:
-    """El micrófono que tenga puesto Windows. Da trozos de 80 ms, o un error si deja de haber."""
+    """El micrófono que tenga puesto Windows. Da trozos de 80 ms, o un error si deja de haber.
+
+    Solo puede haber uno: al abrirlo se reinicia PortAudio, y si otro hilo aún tenía el suyo abierto, los dos
+    liberaban la misma memoria y se caía Batuta entera (0xc0000374).
+    """
+
+    _unico = threading.Lock()
 
     def __init__(self):
         import sounddevice  # tarda en cargar, y sin la voz no hace falta
 
-        sounddevice._terminate()  # si no, no se entera de los micrófonos enchufados después
-        sounddevice._initialize()
-        self._entrada = sounddevice.RawInputStream(samplerate=MUESTRAS, blocksize=BLOQUE, channels=1, dtype="int16")
-        self._entrada.start()
+        atexit.unregister(sounddevice._exit_handler)  # al salir haría lo mismo, con el hilo aún leyendo
+        if not self._unico.acquire(timeout=5):
+            raise RuntimeError("El micrófono de antes no se ha cerrado")
+        try:
+            sounddevice._terminate()  # si no, no se entera de los micrófonos enchufados después
+            sounddevice._initialize()
+            self._entrada = sounddevice.RawInputStream(samplerate=MUESTRAS, blocksize=BLOQUE, channels=1, dtype="int16")
+            self._entrada.start()
+        except BaseException:
+            self._unico.release()
+            raise
 
     def leer(self):
         return bytes(self._entrada.read(BLOQUE)[0])
 
     def cerrar(self):
-        self._entrada.close()
+        try:
+            self._entrada.close()
+        finally:
+            self._unico.release()
 
 
 class Oido(threading.Thread):
@@ -88,7 +105,7 @@ class Oido(threading.Thread):
             for linea in proceso.stdout:
                 self._al_oir(linea.decode("ascii", "replace").split(), desde)
 
-        threading.Thread(target=leer, daemon=True).start()
+        threading.Thread(target=leer, daemon=True, name="el oído").start()
         return proceso
 
     def _acabar_programa(self):

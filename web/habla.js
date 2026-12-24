@@ -4,22 +4,30 @@
 // Usa $ y mandar de visor.js, que le pasa lo que llega.
 
 const COMO_VA = {
-  apagada: "Apagada: el micrófono está cerrado.",
-  sin_clave: "Para empezar hace falta una clave de Groq. Es gratis.",
-  sin_micro: "No me llega sonido. Mira si hay un micrófono, y si Windows deja usarlo en Privacidad, Micrófono.",
-  sin_idioma: "A este Windows le falta el reconocimiento de voz en español. Se añade en Configuración, Hora e idioma, Voz.",
-  espera: "Di «Oye Windows» y lo que quieras.",
+  apagada: "El micrófono está cerrado",
+  sin_clave: "Falta una clave de Groq",
+  sin_micro: "No me llega sonido",
+  sin_idioma: "Falta el español",
+  espera: "Di «Oye Windows»",
   oyendo: "Te escucho…",
   pensando: "Pensando…",
   hablando: "Contestando…",
-  pregunta: "Esperando a que confirmes.",
-  cuenta: "A punto de hacerlo. Di «no» para pararlo.",
+  pregunta: "¿Lo hago?",
+  cuenta: "Di «no» para pararlo",
 };
+const QUE_HACER = {
+  sin_clave: "Es gratis: se saca en la página de Groq y se pega aquí debajo.",
+  sin_micro: "Mira si hay un micrófono conectado, y si Windows deja usarlo en Privacidad, Micrófono.",
+  sin_idioma: "A este Windows le falta el reconocimiento de voz en español. Se añade en Configuración, Hora e idioma, Voz.",
+};
+const LO_QUE_SALE = document.querySelector("#voz-cabeza .entradilla").textContent;
 let vozAntes = "";
 let cambiandoClave = false;
 
 function recibirVoz(v) {
-  $("voz-estado").textContent = v.que === "oyendo" && v.sigue ? "Te sigo escuchando, por si quieres seguir…" : COMO_VA[v.que] ?? "";
+  escucharVoz(v);
+  $("voz-estado").textContent = v.que === "oyendo" && v.sigue ? "Te sigo escuchando…" : COMO_VA[v.que] ?? "";
+  $("voz-cabeza").querySelector(".entradilla").textContent = QUE_HACER[v.que] ?? LO_QUE_SALE;
   if (v.nivel !== undefined && vozAntes === v.que) return; // solo ha cambiado lo fuerte que suenas
   vozAntes = v.que;
   $("voz-si").setAttribute("aria-checked", v.gustos.si);
@@ -29,7 +37,7 @@ function recibirVoz(v) {
   ponerClave(v.clave, v.cuantas ?? (v.clave ? 1 : 0));
   ponerMisClaves(v.finales ?? [], v.gasto ?? []);
   $("voz-cupo").replaceChildren(...v.cupo.map(consultas));
-  $("voz-quedan").hidden = !v.cupo.length;
+  $("voz-quedan").hidden = !v.cupo.some((c) => c.espera) && (v.cuantas ?? 1) < 2 || !v.cupo.length;
   $("voz-ultimas").replaceChildren(...v.ultimas.toReversed().map(paso));
   $("voz-oidos-caja").hidden = !v.oidos?.length;
   $("voz-charla-caja").hidden = !v.charla?.length;
@@ -37,16 +45,16 @@ function recibirVoz(v) {
     Object.assign(document.createElement("li"), { className: "tu", textContent: tu }),
     Object.assign(document.createElement("li"), { className: "yo", textContent: yo }),
   ]));
-  $("voz-oidos").replaceChildren(...(v.oidos ?? []).toReversed().map((o) => llamada(o, v.seguro)));
+  $("voz-oidos").replaceChildren(...(v.oidos ?? []).toReversed().map(llamada));
 }
 
 const rato = (s) => (s >= 5400 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
 
 /** Las consultas que le quedan a un modelo de Groq, como una barra que se vacía. */
-function consultas({ para, modelo, quedan, de, llenas_en, espera }) {
+function consultas({ para, quedan, de, llenas_en, espera }) {
   const li = document.createElement("li");
   li.className = quedan && !espera ? "fila si" : "fila";
-  const nombre = Object.assign(document.createElement("span"), { textContent: para === "oír" ? "Oírte" : "Contestar", title: modelo });
+  const nombre = Object.assign(document.createElement("span"), { textContent: para === "oír" ? "Oírte" : "Contestar" });
   const pista = Object.assign(document.createElement("div"), { className: "pista" });
   const relleno = Object.assign(document.createElement("div"), { className: "relleno" });
   relleno.style.transform = `scaleX(${de ? quedan / de : 0})`;
@@ -57,10 +65,9 @@ function consultas({ para, modelo, quedan, de, llenas_en, espera }) {
 }
 
 /** Una vez que Windows creyó oír «Oye Windows»: a qué hora y lo seguro que estaba. */
-function llamada({ hora, seguro, vale }, liston) {
+function llamada({ hora, seguro, vale }) {
   const fila = document.createElement("li");
   fila.className = "fila" + (vale ? " si" : "");
-  fila.title = vale ? "Se dio por llamado" : `No bastaba: hace falta un ${Math.round(liston * 100)} %`;
   const nombre = Object.assign(document.createElement("span"), { textContent: hora });
   const pista = Object.assign(document.createElement("span"), { className: "pista" });
   const relleno = Object.assign(document.createElement("span"), { className: "relleno" });
@@ -89,11 +96,12 @@ function paso({ oido, hecho, respuesta, ms, movil }) {
 }
 
 function ponerClave(hay, cuantas = 0) {
-  document.querySelector("#voz-clave").hidden = hay && !cambiandoClave;
-  document.querySelector("#voz-con-clave").hidden = !hay || cambiandoClave;
+  $("voz-clave").hidden = hay && !cambiandoClave;
+  $("voz-con-clave").hidden = $("voz-quitar").hidden = !hay;
+  $("voz-anadir").hidden = !hay || cambiandoClave;
   const texto = $("voz-cuantas");
   if (texto) {
-    texto.hidden = !hay || cambiandoClave || cuantas < 1;
+    texto.hidden = cuantas < 1;
     texto.textContent =
       cuantas > 1
         ? `Tienes ${cuantas} cuentas de Groq. Si una se agota, pasa sola a la siguiente.`
@@ -120,7 +128,7 @@ function recibirClave(mal) {
 
 $("voz-anadir").onclick = () => {
   cambiandoClave = true;
-  ponerClave(true, 0);
+  ponerClave(true, document.querySelectorAll("#claves-groq li").length);
   $("voz-caja").focus();
 };
 $("voz-quitar").onclick = () => mandar({ clave: "" });

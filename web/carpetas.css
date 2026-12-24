@@ -1,0 +1,89 @@
+:root {
+  --texto: #f3f3f3;
+  --texto2: #b4b4b4;
+  --salida: cubic-bezier(0.23, 1, 0.32, 1);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; user-select: none; cursor: default; }
+body { color: var(--texto); font: 13px/1.25 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+button, input { font: inherit; color: inherit; border: 0; background: none; }
+button { cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--texto); outline-offset: 1px; }
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.carpeta { position: absolute; left: 0; top: 0; --fondo: oklch(from var(--tono) 0.3 calc(c * 0.36) h); --hondo: oklch(from var(--tono) 0.215 calc(c * 0.28) h); --claro: oklch(from var(--tono) 0.42 calc(c * 0.46) h); transition: opacity 220ms ease; }
+.carpeta.aparte { opacity: 0.4; }
+.capa { position: absolute; filter: url(#goma) drop-shadow(0 8px 12px rgb(0 0 0 / 0.3)); pointer-events: none; }
+.gota { position: absolute; left: 0; top: 0; border-radius: 22px; background: var(--fondo); transition: background-color 260ms ease; }
+
+.asa { position: absolute; border-radius: 24px; touch-action: none; }
+.icono { position: absolute; left: 0; top: 0; width: 50px; height: 50px; pointer-events: none; }
+.icono img, .rejilla img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.inicial { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 13px; background: var(--claro); font-size: 24px; font-weight: 620; }
+
+.rotulo { position: absolute; max-width: 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; translate: -50% 0; font-size: 12.5px; font-weight: 560; text-shadow: 0 1px 2px #000, 0 0 6px rgb(0 0 0 / 0.7); pointer-events: none; }
+.sin { position: absolute; display: grid; place-items: center; color: var(--tono); pointer-events: none; }
+.sin svg { width: 30px; height: 30px; }
+
+.cabeza { position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; padding: 0 7px 0 15px; }
+.cabeza b, .cabeza input { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 640; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cabeza input { height: 32px; margin: 0 4px 0 -9px; padding: 0 9px; border-radius: 10px; background: var(--hondo); outline: 0; user-select: text; caret-color: var(--tono); }
+.cabeza input::selection, .busca input::selection { background: color-mix(in oklab, var(--tono) 55%, transparent); }
+.cabeza button, .util { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 11px; transition: background-color 140ms ease, transform 140ms var(--salida), color 140ms ease; }
+.cabeza button:hover, .util:hover { background: var(--claro); }
+.cabeza button:active, .util:active { transform: scale(0.92); }
+.cabeza .listo { color: var(--tono); }
+
+.celda { position: absolute; padding: 70px 6px 0; border-radius: 22px; text-align: center; cursor: pointer; }
+.celda:active:not(.cambia) { scale: 0.97; }
+.celda.cambia { cursor: grab; touch-action: none; }
+.celda.va { z-index: 3; cursor: grabbing; }
+.celda .nombre { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 11.5px; line-height: 13.5px; overflow-wrap: anywhere; text-wrap: balance; }
+.fuera { position: absolute; right: -5px; top: -5px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #ececec; color: #161616; transition: transform 140ms var(--salida); animation: brota 260ms cubic-bezier(0.34, 1.5, 0.64, 1) backwards; }
+.fuera:hover { transform: scale(1.14); }
+.fuera svg { width: 16px; height: 16px; stroke-width: 2.4; }
+@keyframes brota { from { transform: scale(0.4); opacity: 0; } }
+
+.vacia, .cae { position: absolute; display: grid; place-items: center; align-content: center; gap: 9px; padding: 0 14px; text-align: center; }
+.vacia p { font-size: 12.5px; line-height: 16px; color: var(--texto2); text-wrap: balance; }
+.vacia button { height: 30px; padding: 0 12px; border-radius: 10px; background: var(--claro); font-weight: 600; font-size: 12.5px; transition: transform 140ms var(--salida); }
+.vacia button:active { transform: scale(0.96); }
+.cae { gap: 4px; font-size: 12px; font-weight: 600; color: var(--tono); pointer-events: none; }
+.cae svg { width: 28px; height: 28px; animation: espera 700ms ease-in-out infinite alternate; }
+@keyframes espera { to { transform: scale(1.2); } }
+
+.pie { position: absolute; display: flex; align-items: center; justify-content: space-between; padding: 0 7px 0 10px; }
+.tonos { display: flex; gap: 2px; }
+.tonos button { display: grid; place-items: center; width: 24px; height: 32px; }
+.tonos button::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: var(--suyo); transition: transform 200ms cubic-bezier(0.34, 1.5, 0.64, 1), box-shadow 200ms ease; }
+.tonos button:hover::before { transform: scale(1.15); }
+.tonos button[aria-checked="true"]::before { transform: scale(0.8); box-shadow: 0 0 0 3px var(--fondo), 0 0 0 5.5px var(--suyo); }
+.util.seguro { background: #ff6b5e; color: #1b0705; }
+
+.lista { position: absolute; display: flex; flex-direction: column; padding: 10px 4px 0 10px; border-radius: 22px; overflow: hidden; }
+.busca { flex: none; display: flex; align-items: center; gap: 8px; height: 36px; margin-right: 6px; padding: 0 11px; border-radius: 12px; background: var(--hondo); color: var(--texto2); }
+.busca svg { width: 17px; height: 17px; }
+.busca input { flex: 1; min-width: 0; outline: 0; color: var(--texto); user-select: text; caret-color: var(--tono); }
+.busca input::placeholder { color: var(--texto2); }
+.rejilla { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: start; gap: 4px; margin-top: 8px; padding: 0 3px 10px 0; overflow: hidden auto; }
+.rejilla::-webkit-scrollbar { width: 6px; }
+.rejilla::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--claro); }
+.rejilla button { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; height: 82px; padding: 9px 4px 0; border-radius: 15px; content-visibility: auto; contain-intrinsic-size: auto 82px; transition: background-color 140ms ease, transform 140ms var(--salida); }
+.rejilla button:hover { background: color-mix(in oklab, var(--claro) 55%, transparent); }
+.rejilla button:active { transform: scale(0.95); }
+.rejilla button[aria-pressed="true"] { background: var(--claro); }
+.rejilla :is(img, .inicial) { width: 36px; height: 36px; border-radius: 9px; font-size: 17px; }
+.rejilla span:not(.inicial) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.rejilla em { position: absolute; right: 7px; top: 6px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--tono); color: #111; animation: brota 260ms cubic-bezier(0.34, 1.5, 0.64, 1); }
+.rejilla em svg { width: 13px; height: 13px; stroke-width: 3; }
+.ninguna { margin: 60px auto; color: var(--texto2); }
+
+.gotitas { position: relative; width: 40px; height: 24px; margin: 130px auto; filter: url(#goma-fina); }
+.gotitas i { position: absolute; left: 14px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--tono); animation: gotitas 1.1s cubic-bezier(0.65, 0, 0.35, 1) infinite alternate; }
+.gotitas i:nth-child(2) { animation-direction: alternate-reverse; }
+.gotitas i:nth-child(3) { animation: none; scale: 0.8; }
+@keyframes gotitas { from { transform: translateX(-12px); } to { transform: translateX(12px); } }
+
+@media (prefers-reduced-motion: reduce) { .fuera, .rejilla em, .cae svg, .gotitas i { animation: none; } }

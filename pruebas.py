@@ -8,6 +8,8 @@ import shutil
 import base64
 import io
 import tempfile
+import threading
+import time
 import types
 import unittest
 from hashlib import sha256
@@ -28,6 +30,8 @@ import mando
 import voz as voz_mod
 import movil
 import ordenes
+import registro
+import ritmo
 import tunel
 from aviso import explicar
 from consultas import Consultas, dentro_de, segundos
@@ -38,7 +42,7 @@ from contacto import LADO, Contacto, recortar
 from motor import Buscador
 from grabacion import Grabadora, leer
 from musica import Musica, sin_marco
-from puntero import Suavizador
+from puntero import Puntero, Suavizador
 from raton import Raton
 from voz import MUESTRAS, Voz, sin_llamada
 
@@ -945,20 +949,147 @@ class CambioDeBuscador(unittest.TestCase):
         for i in range(90):
             self.assertEqual(self.ver(False, 1 + i / 30), [2])
         self.ven[1] = True
-        self.assertEqual((self.ver(False, 5), self.cerrados), ([1], [2]))
+        self.assertEqual((self.ver(False, 5), self.b._guardia), ([1], None))
 
     def test_si_ninguno_la_ve_se_deja_de_mirar_con_dos(self):
         self.ver(True, 0)
         self.ven = {1: False, 2: False}
         for i in range(30):
             self.assertEqual(self.ver(False, 1 + i / 30), [])
-        self.assertEqual(self.cerrados, [2])
+        self.assertIsNone(self.b._guardia)
 
     def test_si_se_arrepiente_vuelve_al_que_ya_la_tenia(self):
         self.ver(True, 0)
         self.ven[1] = False
         self.ver(False, 1)
-        self.assertEqual((self.ver(True, 1.1), self.cerrados), ([2], [1]))
+        self.assertEqual(self.ver(True, 1.1), [2])
+
+    def test_no_se_crean_una_y_otra_vez(self):
+        hechos, crear = [], self.b._crear
+        self.b._crear = lambda n: hechos.append(n) or crear(n)
+        for i in range(20):
+            self.ver(i % 2 == 0, i)
+        self.assertEqual((hechos, self.cerrados), ([2, 1], []))
+        self.b.cerrar()
+        self.assertEqual(sorted(self.cerrados), [1, 2])
+
+
+class Ritmo(unittest.TestCase):
+    """Con qué frecuencia se mira la cámara: lo que no aporta nada, no se mira."""
+
+    def test_con_la_mano_en_marcha_se_miran_todas(self):
+        self.assertEqual(ritmo.cada(0.0), 0)
+        self.assertEqual(ritmo.cada(2.0), 0)  # se acaba de ir: puede volver
+        self.assertGreater(ritmo.cada(10.0), 0)
+        self.assertGreater(ritmo.cada(60.0), ritmo.cada(10.0))
+
+    def test_en_pausa_solo_corre_el_puno(self):
+        self.assertGreater(ritmo.cada(0.0, pausado=True), 0.1)
+        self.assertEqual(ritmo.cada(0.0, pausado=True, puno=True), 0)
+        self.assertGreater(ritmo.cada(0.0, escribiendo=True), 0.1)
+        self.assertEqual(ritmo.cada(60.0, pausado=True, mirando=True), 0)
+
+    def test_sin_movimiento_no_se_busca(self):
+        r, m = np.random.default_rng(0), ritmo.Movimiento()
+        foto = lambda luz=0: (r.normal(90 + luz, 3, (90, 160))).astype(np.float32)
+        self.assertTrue(m.hay(foto(), 0))
+        self.assertFalse(any(m.hay(foto(i), 0.1 + i * 0.05) for i in range(10)))  # grano y luz no cuentan
+        con_mano = foto()
+        con_mano[40:62, 70:86] += 50
+        self.assertTrue(m.hay(con_mano, 0.7))
+        self.assertFalse(m.hay(con_mano, 0.8))
+        self.assertTrue(m.hay(con_mano, 1.9))  # por si acaso, cada tanto se mira
+
+
+class CarpetasDelEscritorio(unittest.TestCase):
+    def test_se_abren_hablando(self):
+        o, vistas = ordenes.Ordenes(None, None, None), []
+        o.suyas, o.ensenar_carpeta = (lambda: {"Juegos": "a1", "Clase de música": "b2"}), vistas.append
+        with patch.object(ordenes.subprocess, "Popen") as abre:
+            self.assertEqual(o.hacer({"que": "abrir", "texto": "carpeta Juegos"}), "Abrir la carpeta Juegos")
+            o.hacer({"que": "abrir", "texto": "juegos"})
+            o.hacer({"que": "abrir", "texto": "carpeta de música"})
+            self.assertEqual((vistas, abre.called), (["a1", "a1", "b2"], False))
+            o.hacer({"que": "abrir", "texto": "descargas"})  # las de Windows, como siempre
+            self.assertIn("shell:", abre.call_args.args[0][1])
+
+    def test_el_icono_chico_con_marco_se_aprovecha(self):
+        import escritorio
+
+        p = np.zeros((256, 256, 4), np.uint8)
+        p[0], p[-1], p[:, 0], p[:, -1] = 90, 90, 90, 90
+        p[112:144, 112:144] = (10, 20, 200, 255)
+        sale = escritorio._encajar(p)
+        self.assertEqual(sale.shape, (128, 128, 4))
+        self.assertTrue((np.abs(sale[64, 64].astype(int) - (200, 20, 10, 255)) < 2).all())
+        self.assertGreater((sale[..., 3] > 200).mean(), 0.9)
+        self.assertEqual(cv2.imdecode(np.frombuffer(escritorio._png(sale), np.uint8), cv2.IMREAD_UNCHANGED).shape, (128, 128, 4))
+
+
+class Diario(unittest.TestCase):
+    def test_lo_que_falla_deja_rastro(self):
+        carpeta = tempfile.mkdtemp()
+        with patch.object(registro, "_fichero", Path(carpeta) / "sucesos.txt"):
+            self.assertEqual(registro.ultimos(), [])
+            registro.suceso("Una cosa\ncon\tsaltos", "fallo")
+            registro.suceso("La última")
+            self.assertEqual([(s["tipo"], s["texto"]) for s in registro.ultimos()], [("nota", "La última"), ("fallo", "Una cosa con saltos")])
+        shutil.rmtree(carpeta)
+
+    def test_solo_cuentan_los_tirones_con_mano(self):
+        s = registro.Sesion()
+        for t, mano in ((0, 1), (0.03, 1), (0.6, 1), (0.63, 0), (3, 1), (3.03, 1)):
+            s.foto(t, t + 0.02, mano)
+        self.assertEqual((s.fotos, s.tirones, round(s.peor, 2)), (6, 1, 0.57))
+        self.assertIn("1 tirones (el peor, 570 ms)", s.resumen())
+
+    def test_se_cuenta_lo_que_gasta(self):
+        g = registro.Gasto()
+        g.medir()
+        partes = g.medir()
+        self.assertGreater(partes["motor"]["memoria"], 1e6)
+        self.assertGreaterEqual(partes["motor"]["cpu"], 0)
+
+
+class UnSoloMicrofono(unittest.TestCase):
+    """Reiniciar PortAudio con otro micrófono aún abierto corrompe la memoria y tumba Batuta entera."""
+
+    def test_el_segundo_espera_a_que_se_cierre_el_primero(self):
+        import oido
+
+        abiertos, mal = [], []
+        entrada = lambda **_: abiertos.append(1) or types.SimpleNamespace(start=lambda: None, close=abiertos.pop)
+        falso = types.SimpleNamespace(
+            _terminate=lambda: abiertos and mal.append(1), _initialize=lambda: None, _exit_handler=lambda: None, RawInputStream=entrada
+        )
+        with patch.dict("sys.modules", sounddevice=falso):
+            uno = oido.Microfono()
+            threading.Timer(0.2, uno.cerrar).start()
+            dos = oido.Microfono()
+            self.assertEqual((mal, len(abiertos)), ([], 1))
+            dos.cerrar()
+            falso.RawInputStream = Mock(side_effect=OSError("no hay"))
+            for _ in range(2):  # si no se puede abrir, no se queda cerrado para siempre
+                self.assertRaises(OSError, oido.Microfono)
+
+
+class PunteroDormido(unittest.TestCase):
+    def test_duerme_al_llegar_y_despierta_al_mover(self):
+        dado = []
+        raton = types.SimpleNamespace(posicion=lambda: (100, 100), dentro=lambda x, y: (x, y), ejecutar=dado.append, soltar_todo=lambda: None)
+        p = Puntero(raton)
+        p.activar(True)
+        p.start()
+        time.sleep(0.05)
+        self.assertEqual((p._hay.is_set(), dado), (False, []))
+        for vez in (1, 2):
+            p.mover(50, 0, time.perf_counter())
+            p.parar()
+            time.sleep(0.6)
+            self.assertFalse(p._hay.is_set())
+            self.assertEqual(dado[-1], ("mover", 100 + 50 * vez, 100))
+            raton.posicion = lambda v=vez: (100 + 50 * v, 100)
+        p.cerrar()
 
 
 class SeTocan(unittest.TestCase):
@@ -1404,6 +1535,9 @@ class Hablar(unittest.TestCase):
                 pass
 
             cerrar = start
+
+            def is_alive(self):
+                return False
 
         class Cerebro(CerebroDePrueba):
             clave, consultas, dice = None, Consultas(), ""

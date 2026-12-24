@@ -45,6 +45,11 @@ class Suavizador:
         self.vel_meta = [0.0, 0.0]
         self.t_meta = None
 
+    @property
+    def quieto(self):
+        """Ya ha llegado y nadie lo lleva a otro sitio."""
+        return self.t_meta is None and math.dist(self.pos, self.meta) < 0.01 and math.hypot(*self.vel) < 0.5
+
     def paso(self, t):
         dt = min(t - self.t, 0.05) if self.t is not None else 0.0
         self.t = t
@@ -86,6 +91,7 @@ class Puntero(threading.Thread):
         self._ultimo_clic = None
         self._historial = deque(maxlen=250)  # último segundo de cursor
         self._salir = False
+        self._hay = threading.Event()  # si hay algo que mover: si no, el hilo duerme
 
     @property
     def suavidad(self):
@@ -121,6 +127,7 @@ class Puntero(threading.Thread):
                 if abs(x - self._suave.pos[0]) + abs(y - self._suave.pos[1]) > 4:
                     self._suave.colocar(x, y)
             self._apuntando = True
+            self._hay.set()
             mx, my = self._suave.meta
             self._suave.apuntar(*self.raton.dentro(mx + dx, my + dy), t)
 
@@ -160,10 +167,15 @@ class Puntero(threading.Thread):
 
     def cerrar(self):
         self._salir = True
-        self.join(timeout=1)
+        self._hay.set()
+        if self.is_alive():
+            self.join(timeout=1)
 
     def run(self):
         while not self._salir:
+            if not self._hay.is_set():
+                self._hay.wait()
+                self._suave.t = None  # lo que ha dormido no cuenta como movimiento
             time.sleep(self.RITMO)
             with self._cerrojo:
                 ahora = time.perf_counter()
@@ -177,3 +189,5 @@ class Puntero(threading.Thread):
                     if self._enviado is not None:
                         self.raton.ejecutar(("mover", *pixel))
                     self._enviado = pixel
+                if not self._apuntando and self._suave.quieto:
+                    self._hay.clear()

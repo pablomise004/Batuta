@@ -82,6 +82,19 @@ En **Ajustes** eliges hacia dónde va el scroll (dedos arriba, sube, o al revés
 tamaño y qué datos quieres ver en directo. Ahí están también **Por dentro** y
 **Otra pantalla**. Los ajustes se quedan abiertos hasta que los cierras.
 
+**Carpetas en el escritorio.** Una baldosa con tus aplicaciones en pequeño. Al pasar por encima se abre y salen en grande; un clic
+abre la que quieras, y al irte se recoge sola. Se crean en **Ajustes** (o con el botón derecho en el icono de junto al reloj)
+y se llenan arrastrando accesos directos del escritorio o con el **+**, que enseña lo que tienes instalado. El lápiz cambia
+el nombre, el color, el orden y lo que hay dentro; se mueven arrastrándolas. También se abren hablando: «abre la carpeta Juegos». Tus accesos no se tocan: se guarda una copia, así que
+luego puedes quitarlos del escritorio. Están pegadas al fondo, debajo de tus ventanas, y siguen ahí al pulsar Win + D.
+
+**Lo que gasta.** Con la cámara apagada no busca nada, y ni siquiera carga el modelo de las manos. En pausa mira 8 fotos por segundo
+buscando solo el puño; sin ninguna mano, de 8 a 12, y solo si algo se ha movido. Con tu mano las mira todas. En **Por dentro → Salud** se ve en directo
+el procesador y la memoria de cada parte.
+
+**Si algo va mal**, en **Salud** queda escrito cuándo y por qué: si se ha cerrado, qué se ha caído o si la cámara ha ido a tirones. Si el motor se cae,
+Batuta lo vuelve a arrancar. Está en `%APPDATA%\Batuta\sucesos.txt`, y no sale del ordenador.
+
 **El cursor y la mano llegan al final a la vez.** Mientras la mano recorre lo que le queda de cámara, el
 cursor recorre lo que le queda de pantalla, haya los monitores que haya. Despacio va algo por detrás,
 para apuntar fino, y rápido por delante. Si aun así la mano se sale antes, ese lado de la pantalla se
@@ -109,7 +122,7 @@ Fuera de eso, la imagen no se guarda, y nunca sale del ordenador. Al cerrar la p
 
 Con la aplicación de Android (aparte, privada) se le habla o se le escribe desde cualquier sitio, y tiene a mano la
 música, el volumen, la pantalla en directo, cómo está el ordenador (batería, wifi, procesador, memoria, disco), bloquear y apagar. Hace falta un servidor propio que los presente.
-En **Ajustes → Móvil** se escribe su dirección y su clave de alta (una sola vez); la dirección puede llevar una ruta
+En **Por dentro → Móvil** se escribe su dirección y su clave de alta (una sola vez); la dirección puede llevar una ruta
 (`midominio.org/batuta`) si el servidor va detrás de otro, sin dominio propio, y **Añadir un móvil** enseña un código
 que el móvil lee. No hay contraseñas: cada aparato tiene su clave, y el móvil pide la huella para ver la pantalla y para
 lo peligroso. Mientras hay un móvil conectado, la isla enseña un dibujo de un móvil. Desde ahí también se desvincula.
@@ -118,7 +131,7 @@ lo peligroso. Mientras hay un móvil conectado, la isla enseña un dibujo de un 
 
 `instalar/salida/Instalar Batuta.exe` la instala para tu usuario, sin permisos de administrador, en
 `%LOCALAPPDATA%\Programs\Batuta`. Se quita desde Configuración → Aplicaciones. Tus ajustes van aparte, en
-`%APPDATA%\Batuta`, con `registro.txt` (lo que dijo el motor la última vez) y `fallos/`; al actualizar o quitarla se quedan.
+`%APPDATA%\Batuta`, con `sucesos.txt` (lo que ha pasado), `registros/` (lo que dijo el motor las últimas veces) y `fallos/`; al actualizar o quitarla se quedan.
 
 **La aplicación instalada no cambia al tocar este código.** Para pasarle los cambios, y luego cerrarla y abrirla:
 
@@ -138,6 +151,9 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 
 - `volumen.py`: el volumen general de Windows, con COM.
 - `motor.py`: cámara → MediaPipe → gestos → ratón, en su propio hilo.
+- `ritmo.py`: cuántas fotos merece la pena mirar en cada momento, y si algo se ha movido.
+- `registro.py`: el diario de lo que pasa y lo que gasta cada parte.
+- `escritorio.py`: ayuda a las carpetas: pega su ventana al escritorio, saca los iconos y dice qué hay instalado. Se abre, contesta y se cierra.
 - `gestos.py`: la geometría y los tiempos. Aquí se ajusta la sensibilidad (constantes de arriba).
 - `contacto.py`: mira la imagen para saber si el pulgar y el corazón se tocan de verdad (clic derecho). Es una red muy
   pequeña (medio milisegundo por imagen) que corrige a MediaPipe cuando un dedo tapa a otro.
@@ -168,8 +184,8 @@ aplicación: no pueden estar abiertas las dos. Sus ajustes son los de esta carpe
 - `raton.py`: mueve el ratón de Windows, en todos los monitores.
 - `batuta.py`: servidor local de la página. Solo acepta conexiones de esta página en este equipo.
 - `isla/`: la ventana flotante (Electron + React). `principal.js` es la ventana. Lo que se ve: `isla.jsx`, con
-  `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música), `voz.jsx` (la conversación) y `ajustes.jsx`. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
-- `web/`: el visor. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica, `habla.js`, la parte de la voz, y `telefono.js`, la del móvil. `prueba.js` es la prueba guiada, e `informe.js` saca sus números y consejos.
+  `liquido.jsx` (el fondo de gotas), `vista.jsx` (el recuadro), `musica.jsx` (la tarjeta de la música), `voz.jsx` (la conversación) y `ajustes.jsx`. `carpetas.js` y `carpetas.jsx` son las carpetas del escritorio, y `sucesos.js`, su parte del diario. Tras cambiar un `.jsx`, ejecuta `construir.bat`. Si falta `node_modules`, `npm install` en esa carpeta.
+- `web/`: el visor. `paginas.js` lleva las seis páginas (lo que no se ve, ni se dibuja ni se pide), `ajustes.js` los dibujos de los ajustes y `salud.js` lo que gasta. `mano.js` dibuja la mano real en 3D, sin ningún modelo: huesos con carne alrededor. `grafica.js`, la gráfica, `habla.js`, la parte de la voz, y `telefono.js`, la del móvil. `prueba.js` es la prueba guiada, e `informe.js` saca sus números y consejos.
 - `instalar/`: `empaquetar.py` junta Python, librerías y ventana en una carpeta; `batuta.nsi` es el instalador;
   `icono.py` dibuja el icono y `rotular.cjs` se lo pone al programa. Usa `resedit`, y NSIS de la caché de electron-builder.
 - `pruebas.py`: pruebas de los gestos y de la voz, sin cámara ni micrófono (`.venv\Scripts\python.exe pruebas.py`).

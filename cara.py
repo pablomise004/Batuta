@@ -10,6 +10,7 @@ mucha seguridad. Hay dos defensas:
    la cara.
 """
 
+import threading
 from collections import deque
 
 import cv2
@@ -17,7 +18,9 @@ import numpy as np
 
 
 class Cara:
-    CADA = 0.15  # segundos entre búsquedas, unas de frente y otras de perfil: cuestan unos 10 ms
+    CADA = 0.2  # segundos entre búsquedas, unas de frente y otras de perfil: cuestan unos 25 ms de procesador
+    CON_MANO = 1.2  # …con una mano ya en marcha, que no urge
+    CON_CALMA = 0.6  # …y cuando hace rato que no hay ninguna
     MEMORIA = 10.0  # si giras la cabeza deja de verse; se recuerda este rato
     ANTES = 0.8  # con qué momento se compara la imagen al aparecer una mano
     CAMBIO = 0.25  # parte de la mano que tiene que haber cambiado
@@ -26,7 +29,9 @@ class Cara:
     # volver no tiene que demostrarlo: quieta no podría, porque a su alrededor no cambia nada
     OLVIDO_DE_VERDAD = 8.0
 
-    def __init__(self):
+    def __init__(self, aparte=False):
+        """`aparte`: buscar la cara en otro hilo, para que no retrase el cursor."""
+        self._aparte, self._buscando = aparte, None
         self._frente, self._perfil = (
             cv2.CascadeClassifier(f"{cv2.data.haarcascades}haarcascade_{n}.xml")
             for n in ("frontalface_alt", "profileface")
@@ -71,19 +76,32 @@ class Cara:
         centro_a, centro_b = a[:2] + a[2:] / 2, b[:2] + b[2:] / 2
         return np.abs(centro_a - centro_b).max() < max(a[2], b[2]) * 0.5
 
-    def mirar(self, imagen, t):
+    def recordar(self, imagen, t):
+        """Guarda la imagen en pequeño, para saber luego qué ha cambiado. Hay que hacerlo con todas."""
         pequena = cv2.resize(imagen, (160, 90), interpolation=cv2.INTER_AREA)
         self._ahora, self._t = cv2.cvtColor(pequena, cv2.COLOR_BGR2GRAY).astype(np.float32), t
         self._antes.append((t, self._ahora))
         while t - self._antes[0][0] > self.ANTES:
             self._antes.popleft()
+        return self._ahora
 
-        # Con una mano ya en marcha no urge, y cada búsqueda retrasa un poco el cursor
+    def mirar(self, imagen, t, con_calma=False):
+        if t != self._t:
+            self.recordar(imagen, t)
         siguiendo = any(m["vale"] and t - m["t"] < 0.2 for m in self._manos)
-        if t - self._t_busqueda < self.CADA * (4 if siguiendo else 1):
+        if t - self._t_busqueda < (self.CON_MANO if siguiendo else self.CON_CALMA if con_calma else self.CADA):
+            return
+        if self._aparte:
+            if self._buscando is not None and self._buscando.is_alive():
+                return
+            self._t_busqueda = t
+            self._buscando = threading.Thread(target=lambda: self._apuntar(self._buscar(imagen), t), daemon=True, name="cara")
+            self._buscando.start()
             return
         self._t_busqueda = t
-        nueva = self._buscar(imagen)
+        self._apuntar(self._buscar(imagen), t)
+
+    def _apuntar(self, nueva, t):
         if nueva is not None:
             if self._cara is not None and self._misma(nueva, self._cara):
                 self._cara, self._t_cara = self._cara * 0.6 + nueva * 0.4, t
@@ -97,17 +115,19 @@ class Cara:
     @property
     def zona(self):
         """Cara y cuello, en píxeles: x0, y0, x1, y1."""
-        if self._cara is None:
+        cara = self._cara  # una sola lectura: puede cambiarla el otro hilo
+        if cara is None:
             return None
-        x, y, w, h = self._cara
+        x, y, w, h = cara
         return (x - 0.05 * w, y, x + 1.05 * w, y + 1.85 * h)
 
     def tapar(self, imagen):
         """Copia de la imagen con la cara y el cuello en gris."""
-        if self.zona is None:
+        zona = self.zona
+        if zona is None:
             return imagen
         alto, ancho = imagen.shape[:2]
-        x0, y0, x1, y1 = (int(v) for v in self.zona)
+        x0, y0, x1, y1 = (int(v) for v in zona)
         x0, y0 = max(x0, 0), max(y0, 0)
         tapada = imagen.copy()
         tapada[y0 : min(y1, alto), x0 : min(x1, ancho)] = 90

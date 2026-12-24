@@ -71,6 +71,7 @@ function conectar() {
 }
 
 async function recibir(datos) {
+  if (typeof datos === "string") return; // la voz, el móvil y lo que gasta: aquí no pintan nada
   const largo = new DataView(datos).getUint32(0, true);
   const e = JSON.parse(new TextDecoder().decode(new Uint8Array(datos, 4, largo)));
   if (datos.byteLength > 4 + largo) {

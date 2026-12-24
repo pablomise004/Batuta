@@ -1,6 +1,7 @@
 """Cámara → MediaPipe → gestos → ratón. Corre en su propio hilo."""
 
 import json
+import logging
 import os
 import threading
 import time
@@ -10,10 +11,10 @@ from pathlib import Path
 os.environ.setdefault("OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS", "0")  # abre más rápido
 
 import cv2
-import mediapipe as mp
 import numpy as np
-from mediapipe.tasks.python import BaseOptions, vision
 
+import registro
+import ritmo
 from ajustes_camara import AjustesCamara
 from aviso import Aviso, explicar
 from cara import Cara
@@ -29,6 +30,8 @@ ANCHO_VISOR = 960
 ANCHO_ISLA = 384  # el doble de lo que ocupa en la ventana flotante
 JUNTO_AL_CURSOR = {"esperando", "doble", "armado", "arrastrando", "derecho", "rueda", "casi_derecho", "casi_rueda"}
 ESCRIBIENDO = 0.8  # segundos tras la última tecla en los que las manos no hacen nada
+
+cv2.setNumThreads(2)  # con más va casi igual y calienta el doble
 
 
 class Camara:
@@ -46,16 +49,21 @@ class Camara:
             self._ajustes = AjustesCamara(indice)
         except OSError:
             self._ajustes = None  # esta cámara no lo admite: funciona igual, con sus fps
+        self.cada = 0.0  # segundos entre fotos: las que sobran ni se convierten
         self._nueva = threading.Condition()
         self._imagen, self._t, self._viva = None, 0.0, True
-        self._hilo = threading.Thread(target=self._leer, daemon=True)
+        self._hilo = threading.Thread(target=self._leer, daemon=True, name="la cámara")
         self._hilo.start()
 
     def _leer(self):
         fallos, anterior = 0, None
         while self._viva and fallos < 30:
-            ok, imagen = self.cap.read()
-            if not ok:
+            ok = self.cap.grab()
+            if ok and time.perf_counter() - self._t < self.cada:
+                fallos = 0
+                continue
+            imagen = self.cap.retrieve()[1] if ok else None
+            if imagen is None:
                 fallos += 1
                 time.sleep(0.03)
                 continue
@@ -109,10 +117,10 @@ class Fotos:
         self.fotos = [cv2.imread(str(f)) for f in sorted(Path(carpeta).glob("*.jpg"))]
         if not self.fotos:
             raise RuntimeError(f"No hay fotos .jpg en {carpeta}")
-        self.n = 0
+        self.n, self.cada = 0, 0.0
 
     def siguiente(self):
-        time.sleep(1 / 30)
+        time.sleep(max(1 / 30, self.cada))
         self.n += 1
         if self.n < 30:  # un segundo sin nadie: una mano tiene que llegar de algún sitio
             return np.full((720, 1280, 3), 40, np.uint8), time.perf_counter()
@@ -137,22 +145,25 @@ class Buscador:
     """MediaPipe buscando una mano o dos, sin soltar la que tiene al pasar de una cosa a la otra.
 
     Con una tarda la mitad, pero cambiar obliga a empezar de cero, y a oscuras eso puede costar varios
-    segundos. Así que el de antes sigue de guardia hasta que el nuevo encuentra la mano.
+    segundos. Así que el de antes sigue de guardia hasta que el nuevo encuentra la mano. Los dos se guardan
+    hasta apagar la cámara: crearlos cuesta como tres fotos, y se notaba un tirón.
     """
 
     GUARDIA = 0.5  # segundos sin ver nada tras los que el de antes ya no sirve
 
     def __init__(self):
         self.dos = None
+        self._hechos = {}
         self._actual = self._guardia = None
         self._marca, self._t = 0, 0.0
 
     def cambiar(self, dos, t):
         if dos == self.dos:
             return
-        self._actual, self._guardia = self._guardia, self._actual
-        if self._actual is None:
-            self._actual = self._crear(2 if dos else 1)
+        self._guardia, cuantas = self._actual, 2 if dos else 1
+        if cuantas not in self._hechos:
+            self._hechos[cuantas] = self._crear(cuantas)
+        self._actual = self._hechos[cuantas]
         self.dos, self._t = dos, t
 
     def buscar(self, imagen, t, completa=None):
@@ -162,18 +173,18 @@ class Buscador:
         if self._guardia is None:
             return visto
         if visto.hand_landmarks:
-            self._guardia.close()
             self._guardia = None
             return visto
         visto = self._mirar(self._guardia, imagen if completa is None else completa)
         if visto.hand_landmarks:
             self._t = t
         elif t - self._t > self.GUARDIA:
-            self._guardia.close()
             self._guardia = None
         return visto
 
     def _mirar(self, detector, imagen):
+        import mediapipe as mp  # pesa, y con la cámara apagada no hace falta
+
         # A la mitad y promediando: MediaPipe la encoge sin promediar, y a oscuras el grano no le deja ver la mano
         alto, ancho = imagen.shape[:2]
         imagen = cv2.resize(imagen, (ancho // 2, alto // 2), interpolation=cv2.INTER_AREA)
@@ -181,13 +192,15 @@ class Buscador:
         return detector.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), self._marca)
 
     def cerrar(self):
-        for detector in (self._actual, self._guardia):
-            if detector:
-                detector.close()
+        for detector in self._hechos.values():
+            detector.close()
+        self._hechos = {}
         self._actual = self._guardia = self.dos = None
 
     @staticmethod
     def _crear(manos):
+        from mediapipe.tasks.python import BaseOptions, vision
+
         opciones = vision.HandLandmarkerOptions(
             # Se pasa el contenido y no la ruta: MediaPipe falla con algunas rutas de Windows
             base_options=BaseOptions(model_asset_buffer=MODELO.read_bytes()),
@@ -218,7 +231,7 @@ class Prueba:
 
 class Motor(threading.Thread):
     def __init__(self, al_publicar, camara=0, fotos=None, grabadora=None):
-        super().__init__(daemon=True)
+        super().__init__(daemon=True, name="las manos")
         self._al_publicar = al_publicar
         self._indice, self._fotos = camara, fotos
         self.grabadora = grabadora
@@ -247,6 +260,8 @@ class Motor(threading.Thread):
         self.con_isla = False  # si está la ventana flotante, junto al cursor solo salen los botones
         self._reciente = deque(maxlen=1800)  # último minuto, por si hay que ver un fallo
         self._cara = None
+        self._movimiento = ritmo.Movimiento()
+        self._t_mano = 0.0  # la última vez que se vio una mano, mande o no
         self._contacto = Contacto.cargar(MODELO_CONTACTO)
         self._prueba = None  # la prueba guiada, mientras dura
         self._antes_de_probar = False
@@ -348,12 +363,15 @@ class Motor(threading.Thread):
                 self._publicar({"camara": "apagada", "raton": False})
             except Exception as error:
                 self._encendida.clear()
+                logging.exception("La cámara se ha parado")
+                registro.suceso(f"La cámara se ha parado: {error}", "fallo")
                 self._publicar({"camara": "error", "raton": False, "error": str(error)})
             finally:
                 self._raton_activo = False
                 self._control.soltar_todo()
                 self._volumen.cerrar()
                 self._aviso.poner(None, None)
+                self._aviso.cada = Aviso.APAGADO
                 self._puntero.activar(False)
                 self._puntero.parar()
                 self._puntero.soltar_todo()
@@ -366,23 +384,30 @@ class Motor(threading.Thread):
     def _sesion(self):
         self._publicar({"camara": "abriendo", "raton": False})
         fuente = Fotos(self._fotos) if self._fotos else Camara(self._indice)
-        buscador = Buscador()
+        buscador, sesion = Buscador(), registro.Sesion()
         try:
             f8_pulsada()  # descarta pulsaciones anteriores
             self._raton.mirar_pantallas()
-            self._cara = self._cara or Cara()
+            self._cara = self._cara or Cara(aparte=True)
             self._cara.reiniciar()
             self._buscar_dos, self._cajas, self._turno = True, [], Turno(self._mano)
-            self._bucle(buscador, fuente)
+            self._bucle(buscador, fuente, sesion)
         finally:
+            registro.suceso(sesion.resumen())
             buscador.cerrar()
             fuente.cerrar()
 
-    def _bucle(self, buscador, fuente):
+    def _bucle(self, buscador, fuente, sesion):
         tiempos = deque(maxlen=30)
-        solo = None
+        solo, self._t_mano = None, time.perf_counter()
+        self._movimiento.olvidar()
+        self._aviso.cada = Aviso.ATENTO
         while self._encendida.is_set() and not self._salir:
             imagen, t_foto = fuente.siguiente()
+            if f8_pulsada():
+                self._raton_activo = False
+            if tecleando() and self._raton_activo:
+                self._t_tecla = t_foto
             if self._buscar_dos != buscador.dos:
                 buscador.cambiar(self._buscar_dos, t_foto)
                 solo = None if buscador.dos else self._cajas[0]
@@ -392,7 +417,11 @@ class Motor(threading.Thread):
             imagen = cv2.flip(imagen, 1)  # en espejo: tu derecha, a la derecha
             alto, ancho = imagen.shape[:2]
 
-            self._cara.mirar(imagen, t_foto)
+            pequena = self._cara.recordar(imagen, t_foto)
+            sin_mano = t_foto - self._t_mano
+            if sin_mano > ritmo.SE_ACABA_DE_IR and not self.visores and not self._movimiento.hay(pequena, t_foto):
+                continue  # nadie delante y nada se mueve: no puede haber llegado una mano
+            self._cara.mirar(imagen, t_foto, con_calma=sin_mano > ritmo.SE_ACABA_DE_IR)
             tapada = dos and self._cara.zona is not None and not self._manos_en_la_cara(ancho, alto)
             limpia = self._cara.tapar(imagen) if tapada else imagen
             if solo is not None:  # recién elegida: se tapa lo demás, para que no enganche otra mano
@@ -414,10 +443,9 @@ class Motor(threading.Thread):
                 manos.sort(key=lambda m: m is not principal)
             if self._turno.relevo:
                 self._relevo = (t_foto + 1.5, principal["lado"])
-            if f8_pulsada():
-                self._raton_activo = False
-            if tecleando() and self._raton_activo:
-                self._t_tecla = t_foto
+            if manos:
+                self._t_mano = t_foto
+                self._movimiento.olvidar()
             escribiendo = t_foto - self._t_tecla < ESCRIBIENDO and not self._control.armado
             if escribiendo:
                 ordenes = self._control.soltar_todo()
@@ -432,6 +460,14 @@ class Motor(threading.Thread):
             if manos or not self._control.con_mano:
                 self._cajas = [m["caja"] for m in manos]
             self._decidir_busqueda(principal, t_foto)
+            fuente.cada = ritmo.cada(
+                t_foto - self._t_mano,
+                pausado=self._control.pausado,
+                puno=principal is not None and principal["medida"]["postura"] == "puno",
+                escribiendo=escribiendo,
+                raton=self._raton_activo,
+                mirando=self.visores > 0,
+            )
             aviso = self._avisar(t_foto, escribiendo, principal is None and bool(manos) and self._mano)
             self._reciente.append(
                 {
@@ -448,6 +484,7 @@ class Motor(threading.Thread):
                 }
             )
             t2 = time.perf_counter()
+            sesion.foto(t_foto, t2, con_mano=principal is not None and fuente.cada == 0)
 
             luz = float(cv2.cvtColor(cv2.resize(imagen, (64, 36)), cv2.COLOR_BGR2GRAY).mean())
             fuente.cuidar(self._rapida, luz, t0)
@@ -463,6 +500,7 @@ class Motor(threading.Thread):
                     "raton": self._raton_activo,
                     "tam": [ancho, alto],
                     "fps": round((len(tiempos) - 1) / lapso, 1) if lapso else 0,
+                    "descansa": fuente.cada > 0,
                     "luz": round(luz),
                     "ms": {
                         "manos": round((t1 - t0) * 1000, 1),

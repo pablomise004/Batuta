@@ -119,6 +119,8 @@ class Voz:
         claves = [l.strip() for l in texto.splitlines() if l.strip()]
         self._cerebro.poner_claves(claves, datos)
         self._ordenes = ordenes.Ordenes(motor, musica, self)
+        self._ordenes.suyas, self._ordenes.ensenar_carpeta = self._carpetas, self._ensenar_carpeta
+        self.carpeta = (0, None)  # la que hay que enseñar en el escritorio, contadas
         self._sonido_hilo = ThreadPoolExecutor(1, "volumen")  # Windows quiere el volumen siempre desde el mismo hilo
         self._oido = self._sonido = self._charla = None
         self._bajado = None  # (cómo estaba, cómo se ha dejado)
@@ -277,9 +279,22 @@ class Voz:
             self._fallo = que
             self._avisar()
 
+    def _carpetas(self):
+        """Las que ha puesto en el escritorio (isla/carpetas.js)."""
+        try:
+            todo = json.loads((self._datos / "carpetas.json").read_text(encoding="utf-8"))
+            return {c["nombre"]: c["id"] for c in todo["carpetas"]} if todo["si"] else {}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+
+    def _ensenar_carpeta(self, cual):
+        self.carpeta = (self.carpeta[0] + 1, cual)  # sale con el siguiente aviso: siempre hay uno tras hacer algo
+
     async def cerrar(self):
         if self._oido is not None:
             self._oido.cerrar()
+            if self._oido.is_alive():  # que suelte el micrófono antes de que acabe el programa
+                await asyncio.to_thread(self._oido.join, 2)
         if self._charla is not None:
             self._charla.cancel()
             await asyncio.gather(self._charla, return_exceptions=True)

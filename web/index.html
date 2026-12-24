@@ -3,51 +3,99 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Batuta · Visor de manos</title>
-<link rel="icon" href="data:,">
+<title>Batuta por dentro</title>
+<link rel="icon" href="/web/marca.svg">
+<link rel="preload" href="/web/fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/web/estilo.css">
+<link rel="stylesheet" href="/web/visor.css">
 </head>
-<body data-camara="apagada">
-<header>
-  <h1>Batuta</h1>
-  <p id="estado" role="status">Conectando…</p>
+<body data-camara="conectando">
+<div class="cabecera">
+  <a class="marca" href="#mano" aria-label="Batuta, inicio"><img src="/web/marca.svg" alt="" width="24" height="32">Batuta</a>
+  <nav aria-label="Páginas">
+    <a href="#mano">Tu mano</a>
+    <a href="#gestos">Gestos</a>
+    <a href="#voz">Voz</a>
+    <a href="#movil">Móvil</a>
+    <a href="#ajustes">Ajustes</a>
+    <a href="#salud">Salud</a>
+    <i class="raya" aria-hidden="true"></i>
+  </nav>
   <button id="raton" class="interruptor" role="switch" aria-checked="false" disabled>
     <span class="carril"><span class="bola"></span></span>
     Mover mi ratón
   </button>
-  <button id="camara" class="boton" disabled>Encender cámara</button>
-</header>
+  <button id="camara" class="boton suave" disabled>Encender cámara</button>
+</div>
 
-<main>
-  <section class="escena" aria-label="Lo que ve la cámara">
-    <div class="marco">
-      <canvas id="lienzo" width="1280" height="720"></canvas>
-      <div class="portada">
-        <p id="portada-titulo">La cámara está apagada</p>
-        <p id="portada-texto">La imagen se analiza en tu ordenador: ni se guarda ni sale de aquí.</p>
-        <button id="portada-boton" class="boton" disabled>Encender cámara</button>
+<main class="paginas">
+
+  <!-- ── Tu mano ── -->
+  <section class="pagina" data-pagina="mano" aria-label="Tu mano">
+    <div class="directo">
+      <div class="marco">
+        <canvas id="lienzo" width="1280" height="720"></canvas>
+        <div class="portada">
+          <div class="olas" id="olas" aria-hidden="true"></div>
+          <svg class="batuta" viewBox="14 4 66 90" aria-hidden="true">
+            <defs><linearGradient id="estela-tinta" x1="20" x2="60" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#2ddaa0"/><stop offset="1" stop-color="#ffb224"/></linearGradient></defs>
+            <g class="vaiven">
+              <path fill="url(#estela-tinta)" d="M23.8 53.0 L25.6 50.2 L27.3 47.5 L28.9 45.2 L30.6 43.3 L32.7 41.3 L35.2 39.2 L37.7 37.4 L40.3 35.9 L42.5 35.1 L44.8 34.6 L47.9 34.2 L51.5 33.8 L55.6 33.1 A9.5 9.5 0 0 0 50.4 14.9 L47.4 16.1 L43.9 17.3 L39.9 18.8 L35.6 20.9 L31.7 23.6 L28.5 26.7 L25.6 29.9 L23.2 33.1 L21.1 36.4 L19.4 39.9 L18.1 43.2 L17.2 46.2 L16.2 49.0 A4.2 4.2 0 0 0 23.8 53.0Z"/>
+              <path fill="#f4f4f4" d="M70.4 69.3 L55.4 24.6 A1.5 1.5 0 0 0 52.6 25.4 L65.6 70.7 A2.5 2.5 0 0 0 70.4 69.3Z M78.9 83.0 L71.6 68.8 A3.8 3.8 0 0 0 64.4 71.2 L67.1 87.0 A6.2 6.2 0 0 0 78.9 83.0Z"/>
+            </g>
+          </svg>
+          <div class="portada-letra">
+            <h1 id="portada-titulo">Batuta</h1>
+            <p id="portada-texto">Un momento…</p>
+            <button id="portada-boton" class="boton grande" disabled>Encender cámara</button>
+          </div>
+        </div>
+        <p id="aviso" class="aviso" hidden></p>
+        <div id="situacion" class="situacion" role="status" hidden><span></span><i></i></div>
       </div>
-      <p id="aviso" class="aviso" hidden></p>
-      <div id="situacion" class="situacion" role="status" hidden><span></span><i></i></div>
+
+      <aside class="ahora con-camara">
+        <p id="estado" role="status">Conectando…</p>
+        <h2 id="gesto">Sin mano</h2>
+        <p id="gesto-texto">Levanta una mano delante de la cámara.</p>
+        <div id="gesto-dibujo" aria-hidden="true"></div>
+        <ul id="clics" aria-label="Clics detectados">
+          <li data-boton="izquierdo"><b>0</b>izquierdo</li>
+          <li data-boton="derecho"><b>0</b>derecho</li>
+          <li data-boton="rueda"><b>0</b>rueda</li>
+        </ul>
+        <div class="giro">
+          <svg viewBox="-60 -60 120 120" aria-hidden="true">
+            <circle r="50" class="esfera"/>
+            <path d="M0-50V-43M50 0H43M-50 0H-43M0 50V43" class="marcas"/>
+            <path id="aguja" d="M0 10V-38" class="aguja"/>
+            <circle r="5" class="eje"/>
+          </svg>
+          <p>Giro de la mano<b id="giro">–</b></p>
+        </div>
+      </aside>
     </div>
 
-    <div class="barra">
+    <div class="barra con-camara">
       <div class="grupo" role="radiogroup" aria-label="Fondo">
         <button role="radio" data-fondo="camara" aria-checked="true">Cámara</button>
         <button role="radio" data-fondo="tenue" aria-checked="false">Atenuada</button>
         <button role="radio" data-fondo="nada" aria-checked="false">Solo lo que entiende</button>
       </div>
       <div class="grupo" aria-label="Capas">
-        <button id="rapida" aria-pressed="true" disabled>Cámara rápida</button>
         <button data-capa="numeros" aria-pressed="false">Números</button>
         <button data-capa="rastro" aria-pressed="true">Rastro</button>
         <button data-capa="pantallas" aria-pressed="true">Pantallas</button>
       </div>
+      <div class="fallo">
+        <p id="fallo-texto" role="status">Guarda el último minuto de tus gestos, sin imágenes.</p>
+        <button id="fallo" class="boton suave" disabled>Ha fallado algo</button>
+      </div>
     </div>
 
-    <section class="lectura" aria-labelledby="grafica-titulo">
+    <section class="tramo con-camara" aria-labelledby="grafica-titulo">
       <div class="titulo">
-        <h3 id="grafica-titulo">Lo que leo de tu mano</h3>
+        <h2 id="grafica-titulo">Lo que leo de tu mano</h2>
         <div class="botones">
           <div class="grupo" role="radiogroup" aria-label="Qué enseña la gráfica">
             <button role="radio" data-grafica="sola">Según el gesto</button>
@@ -58,32 +106,86 @@
           <button id="grafica-parar" class="boton suave">Parar</button>
         </div>
       </div>
+      <p id="grafica-texto" class="entradilla"></p>
       <canvas id="grafica" role="img" aria-labelledby="grafica-titulo grafica-texto"></canvas>
       <ul id="grafica-leyenda"></ul>
-      <p id="grafica-texto" class="nota"></p>
     </section>
 
-    <section class="lectura" id="voz" aria-labelledby="voz-titulo">
-      <div class="titulo">
-        <h3 id="voz-titulo">Hablar con Batuta</h3>
-        <button id="voz-si" class="interruptor" role="switch" aria-checked="false" disabled>
-          <span class="carril"><span class="bola"></span></span>
-          Escuchar «Oye Windows»
-        </button>
-      </div>
-      <p id="voz-estado" role="status"></p>
-      <form id="voz-clave" autocomplete="off" hidden>
-        <label for="voz-caja">Clave de Groq (se suma a las que ya tengas)</label>
-        <div class="caja">
-          <input id="voz-caja" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…">
-          <button class="boton">Guardar</button>
-          <a class="boton suave" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Sacar una gratis</a>
+    <div class="tres-columnas tramo con-camara">
+      <section>
+        <h2>Dedos</h2>
+        <div id="dedos" class="filas"></div>
+      </section>
+      <section>
+        <h2>Distancia al pulgar</h2>
+        <div id="pinzas" class="filas"></div>
+        <p class="nota">Si la barra baja de la marca, es un clic.</p>
+      </section>
+      <section class="volumen">
+        <div class="titulo">
+          <h2>En 3D</h2>
+          <div class="grupo" role="radiogroup" aria-label="Aspecto de la mano en 3D">
+            <button role="radio" data-mano="dedos">Dedos</button>
+            <button role="radio" data-mano="real">Real</button>
+          </div>
         </div>
-        <p id="voz-clave-texto" role="status"></p>
-        <p class="nota">Windows la guarda cifrada en este ordenador, fuera de la carpeta del programa. Solo sale para hablar con Groq. Cada clave nueva se añade a la lista.</p>
-      </form>
-      <div id="voz-con-clave" hidden>
-        <div class="barra">
+        <canvas id="tres" width="608" height="520"></canvas>
+        <canvas id="tres-real" width="456" height="390" hidden></canvas>
+        <p id="sin-3d" class="nota" hidden>Este navegador no puede dibujar la mano real.</p>
+      </section>
+    </div>
+
+    <section class="tramo" aria-labelledby="camino-titulo">
+      <h2 id="camino-titulo">De tu mano al cursor</h2>
+      <p class="entradilla" id="camino-texto">Cada foto de la cámara hace este recorrido, y todo pasa dentro de tu ordenador.<span class="con-camara"> Ahora tarda <b id="t-total">–</b> en total.</span></p>
+      <div class="recorrido con-camara" id="recorrido" aria-hidden="true"><i data-paso="espera"></i><i data-paso="manos"></i><i data-paso="gestos"></i><i data-paso="imagen"></i></div>
+      <ol class="camino">
+        <li data-paso="espera"><h3>Llega la foto</h3><p>La cámara manda hasta 30 por segundo. Con poca luz, menos.</p><p class="dato"><b id="t-fps">–</b> fotos por segundo, luz al <span id="t-luz">–</span></p></li>
+        <li data-paso="manos"><h3>Encontrar la mano</h3><p>Un modelo busca 21 puntos en ella: la muñeca, los nudillos y las puntas.</p><p class="dato"><b id="t-manos">–</b></p></li>
+        <li data-paso="gestos"><h3>Entender el gesto</h3><p>Mide qué dedos están estirados y cuánto se acercan al pulgar, y mueve el ratón de Windows.</p><p class="dato"><b id="t-gestos">–</b></p></li>
+        <li data-paso="imagen"><h3>Enseñártelo aquí</h3><p>Prepara la imagen para esta página. Si no la tienes abierta, este paso no se hace.</p><p class="dato"><b id="t-imagen">–</b></p></li>
+      </ol>
+    </section>
+  </section>
+
+  <!-- ── Gestos ── -->
+  <section class="pagina" data-pagina="gestos" aria-labelledby="gestos-titulo" hidden>
+    <header class="entrada-pagina">
+      <h1 id="gestos-titulo">Gestos</h1>
+      <p>Con la cámara encendida, se ilumina el que estás haciendo.</p>
+      <a class="boton suave" href="/web/prueba.html">Hacer la prueba guiada</a>
+    </header>
+    <ul id="leyenda"></ul>
+  </section>
+
+  <!-- ── Voz ── -->
+  <section class="pagina" data-pagina="voz" aria-label="Voz" hidden>
+    <header class="entrada-pagina voz-cabeza" id="voz-cabeza">
+      <h1 id="voz-estado" role="status">Voz</h1>
+      <button id="voz-si" class="interruptor" role="switch" aria-checked="false" disabled>
+        <span class="carril"><span class="bola"></span></span>
+        Escuchar «Oye Windows»
+      </button>
+      <canvas id="pentagrama" aria-hidden="true"></canvas>
+      <p class="entradilla">Mientras no le llames, lo que oye el micrófono no sale de este ordenador ni se guarda. Al decir «Oye Windows», esa frase va a Groq para entenderla, y la respuesta a Microsoft para leerla en alto.</p>
+    </header>
+
+    <div id="voz-con-clave" class="dos-columnas tramo" hidden>
+      <div>
+        <section>
+          <h2>Últimas órdenes</h2>
+          <ol id="voz-ultimas" aria-label="Últimas órdenes"></ol>
+          <p id="voz-sin-ultimas" class="nota">Aquí sale cada orden paso a paso: lo que oí, lo que hice y lo que tardé.</p>
+        </section>
+        <section id="voz-charla-caja" hidden>
+          <div class="titulo"><h2>Lo que recuerda</h2><button id="voz-olvidar" class="boton suave">Empezar de cero</button></div>
+          <ol id="voz-charla" class="charla"></ol>
+          <p class="nota">Las 10 últimas frases de los últimos 15 minutos, de aquí y del móvil, para seguir el hilo. Al cerrar Batuta se olvida.</p>
+        </section>
+      </div>
+      <div>
+        <section>
+          <h2>Cómo contesta</h2>
           <button id="voz-alto" class="interruptor" role="switch" aria-checked="true">
             <span class="carril"><span class="bola"></span></span>
             Contestar en alto
@@ -93,170 +195,184 @@
             <button role="radio" data-voz="elvira">Elvira</button>
             <button role="radio" data-voz="ximena">Ximena</button>
           </div>
-        </div>
-        <ol id="voz-ultimas" aria-label="Últimas órdenes"></ol>
-        <div id="voz-charla-caja" hidden>
-          <div class="titulo"><h4>Lo que recuerda</h4><button id="voz-olvidar" class="boton suave">Empezar de cero</button></div>
-          <ol id="voz-charla" class="charla"></ol>
-          <p class="nota">Lo que se le recuerda a Groq para seguir el hilo: las 10 últimas frases de los últimos 15 minutos, de aquí y del móvil. Solo en memoria: al cerrar Batuta se olvida.</p>
-        </div>
-        <div id="voz-oidos-caja" hidden>
-          <h4>Cuando le llamas</h4>
+        </section>
+        <section id="voz-oidos-caja" hidden>
+          <h2>Cuando le llamas</h2>
           <ul id="voz-oidos" class="filas"></ul>
-          <p class="nota">Lo seguro que estaba Windows de oír «Oye Windows», las últimas veces. En verde, las que valieron. Si lo dices y aquí no aparece nada, ni siquiera le sonó a eso.</p>
-        </div>
-        <div id="voz-quedan" hidden>
-          <h4>Consultas de Groq que quedan</h4>
+          <p class="nota">Lo seguro que estaba Windows de oír «Oye Windows». En verde, las que valieron. Si lo dices y aquí no aparece, ni siquiera le sonó a eso.</p>
+        </section>
+        <section id="voz-quedan" hidden>
+          <h2>Consultas que quedan</h2>
           <ul id="voz-cupo" class="filas"></ul>
-          <p class="nota">Lo que dijo Groq la última vez. Cada orden gasta una de oírte y otra de contestar. Si una cuenta se agota, pasa sola a la siguiente.</p>
-        </div>
-        <p id="voz-cuantas" class="nota" hidden></p>
-        <div class="botones">
-          <button id="voz-anadir" class="boton suave">Añadir otra clave</button>
-          <button id="voz-quitar" class="boton suave">Quitar todas las claves</button>
-        </div>
+          <p class="nota">Lo que dijo Groq la última vez. Cada orden gasta una de oírte y otra de contestar.</p>
+        </section>
       </div>
-      <p class="nota">Mientras no le llames, lo que oye el micrófono no sale de este ordenador ni se guarda. Al decir «Oye Windows», esa frase va a Groq para entenderla, y la respuesta a Microsoft para leerla en alto.</p>
-    </section>
-
-    <section class="lectura" id="claves" aria-labelledby="claves-titulo">
-      <div class="titulo"><h3 id="claves-titulo">Mis claves</h3></div>
-      <h4>Groq</h4>
-      <ul id="claves-groq" class="filas"></ul>
-      <p id="claves-ninguna" class="nota">Aún no has puesto ninguna. Se ponen en «Hablar con Batuta».</p>
-      <h4>Clave de alta del servidor</h4>
-      <p class="nota">No se guarda: solo se usa una vez, al conectar este ordenador con el servidor. Si la necesitas, está en Coolify, en la variable <code>CLAVE_ALTA</code>.</p>
-      <h4>Dónde están</h4>
-      <p class="nota">En este ordenador, en <code>%APPDATA%\Batuta\claves.dat</code>, cifradas por Windows: solo tu usuario puede abrirlas. No están en la carpeta del programa ni en GitHub. Lo que este ordenador usa para que el móvil lo reconozca está al lado, en <code>movil.dat</code>, y no se enseña.</p>
-    </section>
-
-    <section class="lectura" id="movil" aria-labelledby="movil-titulo">
-      <h3 id="movil-titulo">Batuta en el móvil</h3>
-      <p id="movil-estado" role="status"></p>
-      <form id="movil-servidor" autocomplete="off" hidden>
-        <div class="caja">
-          <label>Dirección del servidor<input id="movil-direccion" autocomplete="off" spellcheck="false" placeholder="batuta.duckdns.org"></label>
-          <label>Clave de alta<input id="movil-alta" type="password" autocomplete="off" spellcheck="false" placeholder="La que pusiste en Coolify"></label>
-          <button class="boton">Conectar</button>
-        </div>
-        <p id="movil-mal" role="status"></p>
-        <p class="nota">La clave de alta se pide solo esta vez. Después, este ordenador entra con la suya, que Windows guarda cifrada.</p>
-      </form>
-      <div id="movil-con-servidor" hidden>
-        <ul id="movil-lista" aria-label="Móviles que pueden mandar"></ul>
-        <div id="movil-qr" hidden>
-          <div id="movil-dibujo"></div>
-          <div>
-            <p><b>Abre Batuta en el móvil y enfoca este código.</b></p>
-            <p id="movil-quedan" class="nota"></p>
-            <div class="botones">
-              <button id="movil-copiar" class="boton suave">Copiar el código</button>
-              <button id="movil-dejarlo" class="boton suave">Dejarlo</button>
-            </div>
-          </div>
-        </div>
-        <div class="botones">
-          <button id="movil-nuevo" class="boton">Añadir un móvil</button>
-        </div>
-        <p class="nota">Servidor: <span id="movil-sitio"></span> <button id="movil-otro">Dejar de usarlo</button></p>
-      </div>
-      <p class="nota">Lo que se dicen va cifrado de uno a otro: ni tu servidor puede leerlo. Para apagar, cerrar programas o ver la pantalla, el móvil pide la huella.</p>
-    </section>
-
-    <div class="fallo">
-      <button id="fallo" class="boton suave" disabled>Ha fallado algo</button>
-      <p id="fallo-texto" role="status">Guarda el último minuto de tus gestos para poder corregirlo. Solo los puntos de la mano, ninguna imagen.</p>
-      <a class="boton suave" href="/web/prueba.html">Prueba guiada</a>
     </div>
 
-    <section class="gestos" aria-labelledby="t-gestos-titulo">
-      <h3 id="t-gestos-titulo">Gestos</h3>
-      <ul id="leyenda"></ul>
-    </section>
-
-    <ol class="camino" aria-label="Cuánto tarda cada paso">
-      <li><b id="t-fps">–</b><span>imágenes nuevas por segundo</span></li>
-      <li><b id="t-manos">–</b><span>encontrar la mano</span></li>
-      <li><b id="t-gestos">–</b><span>entender el gesto</span></li>
-      <li><b id="t-total">–</b><span>de la cámara a la orden</span></li>
-      <li><b id="t-luz">–</b><span>luz de la imagen</span></li>
-    </ol>
-  </section>
-
-  <aside>
-    <section class="gesto">
-      <h2 id="gesto">Sin mano</h2>
-      <p id="gesto-texto">Levanta una mano delante de la cámara.</p>
-      <ul id="clics" aria-label="Clics detectados">
-        <li data-boton="izquierdo"><b>0</b>izquierdo</li>
-        <li data-boton="derecho"><b>0</b>derecho</li>
-        <li data-boton="rueda"><b>0</b>rueda</li>
-      </ul>
-    </section>
-
-    <section>
-      <h3>Ajustes</h3>
-      <div class="ajuste">
-        <label for="sensibilidad">Sensibilidad del cursor</label><output id="v-sensibilidad"></output>
-        <input id="sensibilidad" type="range" min="0.3" max="3" step="0.1" value="1">
-      </div>
-      <div class="ajuste">
-        <label for="suavidad">Suavidad del cursor</label><output id="v-suavidad"></output>
-        <input id="suavidad" type="range" min="0" max="1" step="0.05" value="0.5">
-      </div>
-      <div class="ajuste">
-        <label for="scroll">Velocidad del scroll</label><output id="v-scroll"></output>
-        <input id="scroll" type="range" min="0.2" max="3" step="0.1" value="1">
-      </div>
-      <div class="ajuste">
-        <label for="firmeza">Firmeza de los clics</label><output id="v-firmeza"></output>
-        <input id="firmeza" type="range" min="0" max="1" step="0.05" value="0.6">
-      </div>
-      <div class="ajuste">
-        <label for="arrastre">Espera para arrastrar</label><output id="v-arrastre"></output>
-        <input id="arrastre" type="range" min="0.3" max="1.5" step="0.1" value="0.8">
-      </div>
-      <button id="avisos" class="interruptor" role="switch" aria-checked="true">
-        <span class="carril"><span class="bola"></span></span>
-        Avisos en la pantalla
-      </button>
-      <p class="nota">Más firmeza: hay que juntar más los dedos, y hay menos clics sin querer. Más suavidad: menos tirones, pero el cursor va algo por detrás de la mano.</p>
-    </section>
-
-    <section>
-      <h3>Dedos</h3>
-      <div id="dedos" class="filas"></div>
-    </section>
-
-    <section>
-      <h3>Distancia al pulgar</h3>
-      <div id="pinzas" class="filas"></div>
-      <p class="nota">Si la barra baja de la marca, es un clic.</p>
-    </section>
-
-    <section class="volumen">
+    <section class="tramo" id="claves" aria-labelledby="claves-titulo">
       <div class="titulo">
-        <h3>En 3D</h3>
-        <div class="grupo" role="radiogroup" aria-label="Aspecto de la mano en 3D">
-          <button role="radio" data-mano="dedos">Dedos</button>
-          <button role="radio" data-mano="real">Real</button>
+        <h2 id="claves-titulo">Mis claves de Groq</h2>
+        <div class="botones">
+          <button id="voz-anadir" class="boton suave">Añadir otra</button>
+          <button id="voz-quitar" class="boton suave">Quitar todas</button>
         </div>
       </div>
-      <canvas id="tres" width="608" height="520"></canvas>
-      <canvas id="tres-real" width="456" height="390" hidden></canvas>
-      <p id="sin-3d" class="nota" hidden>Este navegador no puede dibujar la mano real.</p>
-      <div class="giro">
-        <h3>Giro</h3>
-        <svg viewBox="-60 -60 120 120" aria-hidden="true">
-          <circle r="50" class="esfera"/>
-          <path d="M0-50V-43M50 0H43M-50 0H-43M0 50V43" class="marcas"/>
-          <path id="aguja" d="M0 10V-38" class="aguja"/>
-          <circle r="5" class="eje"/>
-        </svg>
-        <p id="giro" class="cifra">–</p>
-      </div>
+      <p id="voz-cuantas" class="entradilla" hidden></p>
+      <form id="voz-clave" autocomplete="off" hidden>
+        <label for="voz-caja">Clave de Groq</label>
+        <div class="caja">
+          <input id="voz-caja" type="password" autocomplete="off" spellcheck="false" placeholder="gsk_…">
+          <button class="boton">Guardar</button>
+          <a class="boton suave" href="https://console.groq.com/keys" target="_blank" rel="noreferrer">Sacar una gratis</a>
+        </div>
+        <p id="voz-clave-texto" role="status"></p>
+      </form>
+      <ul id="claves-groq"></ul>
+      <p id="claves-ninguna" class="nota">Aún no has puesto ninguna.</p>
+      <p class="nota">Windows las guarda cifradas en <code>%APPDATA%\Batuta\claves.dat</code>: solo tu usuario puede abrirlas. No están en la carpeta del programa ni en GitHub, y solo salen para hablar con Groq.</p>
     </section>
-  </aside>
+  </section>
+
+  <!-- ── Móvil ── -->
+  <section class="pagina" data-pagina="movil" aria-label="Móvil" hidden>
+    <header class="entrada-pagina movil-cabeza">
+      <h1 id="movil-titulo">Batuta en el móvil</h1>
+      <p id="movil-estado" role="status"></p>
+      <button id="movil-nuevo" class="boton grande">Añadir un móvil</button>
+    </header>
+
+    <div class="puente" id="puente" data-que="sin_servidor">
+      <figure>
+        <svg viewBox="0 0 160 120" aria-hidden="true"><rect class="cuerpo" x="22" y="14" width="116" height="78" rx="9"/><rect class="pantalla" x="29" y="21" width="102" height="64" rx="4"/><path class="cuerpo" d="M8 96H152L146 105Q145 107 142 107H18Q15 107 14 105Z"/><path class="trazo" d="M56 62 L70 44 L84 58 L104 36"/><circle class="punto" cx="104" cy="36" r="5"/></svg>
+        <figcaption><b>Este ordenador</b>Cierra cada mensaje con llave.</figcaption>
+      </figure>
+      <i class="cable" data-cual="a"><b></b><b></b><b></b></i>
+      <figure>
+        <svg viewBox="0 0 160 120" aria-hidden="true"><rect class="cuerpo" x="42" y="14" width="76" height="28" rx="7"/><rect class="cuerpo" x="42" y="47" width="76" height="28" rx="7"/><rect class="cuerpo" x="42" y="80" width="76" height="28" rx="7"/><path class="trazo" d="M54 28H82M54 61H82M54 94H82"/><circle class="luz" cx="106" cy="28" r="4"/><circle class="luz" cx="106" cy="61" r="4"/><circle class="luz" cx="106" cy="94" r="4"/></svg>
+        <figcaption><b id="movil-sitio">Tu servidor</b>Los pasa de uno a otro sin poder leerlos.</figcaption>
+      </figure>
+      <i class="cable" data-cual="b"><b></b><b></b><b></b></i>
+      <figure>
+        <svg viewBox="0 0 160 120" aria-hidden="true"><rect class="cuerpo" x="50" y="6" width="60" height="108" rx="13"/><rect class="pantalla" x="56" y="12" width="48" height="96" rx="8"/><path class="trazo" d="M66 74V62M73 80V54M80 86V46M87 78V58M94 72V64"/></svg>
+        <figcaption><b id="movil-nombre">Tu móvil</b>Los abre con su llave, y con tu huella lo delicado.</figcaption>
+      </figure>
+    </div>
+
+    <div id="movil-qr" hidden>
+      <div id="movil-dibujo"></div>
+      <div>
+        <h2>Enfoca este código con el móvil</h2>
+        <ol class="pasos-qr">
+          <li>Abre Batuta en el móvil.</li>
+          <li>Toca «Leer el código» y enfoca esta pantalla.</li>
+          <li>Pon tu huella. Ya está.</li>
+        </ol>
+        <p id="movil-quedan" class="nota"></p>
+        <div class="botones">
+          <button id="movil-copiar" class="boton suave">Copiar el código</button>
+          <button id="movil-dejarlo" class="boton suave">Dejarlo</button>
+        </div>
+      </div>
+    </div>
+
+    <form id="movil-servidor" class="tramo" autocomplete="off" hidden>
+      <h2>Conecta tu servidor</h2>
+      <div class="caja">
+        <label>Dirección<input id="movil-direccion" autocomplete="off" spellcheck="false" placeholder="batuta.duckdns.org"></label>
+        <label>Clave de alta<input id="movil-alta" type="password" autocomplete="off" spellcheck="false" placeholder="La que pusiste en Coolify"></label>
+        <button class="boton">Conectar</button>
+      </div>
+      <p id="movil-mal" role="status"></p>
+      <p class="nota">La clave de alta se pide solo esta vez y no se guarda. Está en Coolify, en la variable <code>CLAVE_ALTA</code>. Después, este ordenador entra con la suya, que Windows guarda cifrada.</p>
+    </form>
+
+    <section id="movil-con-servidor" class="tramo" hidden>
+      <div class="titulo"><h2>Móviles que pueden mandar</h2><button id="movil-otro" class="boton suave">Dejar de usar este servidor</button></div>
+      <ul id="movil-lista" aria-label="Móviles que pueden mandar"></ul>
+      <p id="movil-ninguno" class="nota">Todavía ninguno.</p>
+    </section>
+
+    <section class="tramo" aria-labelledby="movil-puede">
+      <h2 id="movil-puede">Lo que haces desde el móvil</h2>
+      <ul class="puede">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg><b>Hablarle</b>Lo mismo que aquí, sin decir «Oye Windows».</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.500V6l10-2v11.500M9 17.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0zM19 15.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0z"/></svg><b>La música y el volumen</b>Pausar, pasar de canción y subirlo.</li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2.500 2.500 0 0 1 2.500-2.500H16A2.500 2.500 0 0 1 18.500 7v10A2.500 2.500 0 0 1 16 19.500H5.500A2.500 2.500 0 0 1 3 17zM21.500 10v4M6.500 8v8M10 8v8"/></svg><b>Ver cómo está</b>Batería, red, procesador y memoria.</li>
+        <li class="huella"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 20.500h6M10 8.500l5 2.500-5 2.500z"/></svg><b>Ver y manejar la pantalla</b>En directo, con el dedo de ratón.</li>
+        <li class="huella"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500A1.500 1.500 0 0 1 5.500 5h13A1.500 1.500 0 0 1 20 6.500v11a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500zM4 9h16M9.500 12l5 4.500M14.500 12l-5 4.500"/></svg><b>Cerrar programas</b>Aunque estén colgados.</li>
+        <li class="huella"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.500v8M7 6.500a8 8 0 1 0 10 0"/></svg><b>Apagar o suspender</b>Con diez segundos para arrepentirte.</li>
+      </ul>
+      <p class="nota">Los marcados en ámbar piden tu huella cada vez.</p>
+    </section>
+  </section>
+
+  <!-- ── Ajustes ── -->
+  <section class="pagina" data-pagina="ajustes" aria-labelledby="ajustes-titulo" hidden>
+    <header class="entrada-pagina">
+      <h1 id="ajustes-titulo">Ajustes de la mano</h1>
+      <p>Se guardan solos y se notan al momento. Los dibujos enseñan lo que cambia cada uno.</p>
+    </header>
+    <ul class="mandos">
+      <li>
+        <svg id="d-sensibilidad" viewBox="0 0 150 84" aria-hidden="true"></svg>
+        <div><label for="sensibilidad">Sensibilidad del cursor</label><p>Cuánto corre el cursor por lo que mueves la mano.</p></div>
+        <output id="v-sensibilidad"></output><input id="sensibilidad" type="range" min="0.3" max="3" step="0.1" value="1">
+      </li>
+      <li>
+        <svg id="d-suavidad" viewBox="0 0 150 84" aria-hidden="true"></svg>
+        <div><label for="suavidad">Suavidad del cursor</label><p>Más: menos temblor, pero va algo por detrás de la mano.</p></div>
+        <output id="v-suavidad"></output><input id="suavidad" type="range" min="0" max="1" step="0.05" value="0.5">
+      </li>
+      <li>
+        <svg id="d-firmeza" viewBox="0 0 150 84" aria-hidden="true"></svg>
+        <div><label for="firmeza">Firmeza de los clics</label><p>Más: hay que juntar más los dedos, y hay menos clics sin querer.</p></div>
+        <output id="v-firmeza"></output><input id="firmeza" type="range" min="0" max="1" step="0.05" value="0.6">
+      </li>
+      <li>
+        <svg id="d-arrastre" viewBox="0 0 150 84" aria-hidden="true"></svg>
+        <div><label for="arrastre">Espera para arrastrar</label><p>Lo que aguantas los dedos juntos antes de coger algo.</p></div>
+        <output id="v-arrastre"></output><input id="arrastre" type="range" min="0.3" max="1.5" step="0.1" value="0.8">
+      </li>
+      <li>
+        <svg id="d-scroll" viewBox="0 0 150 84" aria-hidden="true"></svg>
+        <div><label for="scroll">Velocidad del scroll</label><p>Lo que corre la página cuando mueves dos dedos.</p></div>
+        <output id="v-scroll"></output><input id="scroll" type="range" min="0.2" max="3" step="0.1" value="1">
+      </li>
+    </ul>
+    <div class="interruptores tramo">
+      <div><button id="avisos" class="interruptor" role="switch" aria-checked="true"><span class="carril"><span class="bola"></span></span>Avisos en la pantalla</button><p class="nota">El halo que sale al hacer clic, arrastrar o cambiar el volumen.</p></div>
+      <div><button id="rapida" class="interruptor" role="switch" aria-checked="true"><span class="carril"><span class="bola"></span></span>Cámara rápida</button><p class="nota">Con poca luz la cámara hace menos fotos. Esto se lo impide, a cambio de una imagen más oscura.</p></div>
+    </div>
+    <p class="nota">La música, la isla y las carpetas del escritorio se eligen en los ajustes de la isla.</p>
+  </section>
+
+  <!-- ── Salud ── -->
+  <section class="pagina" data-pagina="salud" aria-label="Salud" hidden>
+    <header class="entrada-pagina salud-cabeza">
+      <h1><span id="s-cpu">–</span><small>% de tu procesador</small></h1>
+      <p id="s-texto">Midiendo…</p>
+    </header>
+    <section class="tramo" aria-labelledby="s-grafica-titulo">
+      <div class="titulo"><h2 id="s-grafica-titulo">Los últimos minutos</h2><p id="s-punto" class="nota"></p></div>
+      <canvas id="s-grafica" role="img" aria-labelledby="s-grafica-titulo"></canvas>
+      <ul id="s-partes"></ul>
+    </section>
+    <section class="tramo" aria-labelledby="s-ahorro-titulo">
+      <h2 id="s-ahorro-titulo">Cómo ahorra</h2>
+      <ol class="marchas" id="s-marchas">
+        <li data-marcha="apagada"><b>Cámara apagada</b><p>No busca nada. El modelo de las manos ni se carga.</p><span>0 fotos/s</span></li>
+        <li data-marcha="pausa"><b>En pausa</b><p>Solo busca el puño que la quita.</p><span>8 fotos/s</span></li>
+        <li data-marcha="sola"><b>Sin mano</b><p>Mira unas pocas, y solo busca si algo se ha movido.</p><span>8 a 12 fotos/s</span></li>
+        <li data-marcha="mano"><b>Con tu mano</b><p>Las mira todas para que el cursor vaya fino.</p><span>30 fotos/s</span></li>
+      </ol>
+    </section>
+    <section class="tramo" aria-labelledby="s-diario-titulo">
+      <div class="titulo"><h2 id="s-diario-titulo">Lo que ha pasado</h2><button id="s-copiar" class="boton suave">Copiar todo</button></div>
+      <p class="entradilla">Si Batuta se cierra sola o va a tirones, aquí queda escrito cuándo y por qué.</p>
+      <ol id="s-diario"></ol>
+      <p class="nota">Se guarda en <code>%APPDATA%\Batuta\sucesos.txt</code> y no sale de este ordenador.</p>
+    </section>
+  </section>
 </main>
 <script src="/web/leyenda.js"></script>
 <script src="/web/mano.js"></script>
@@ -264,5 +380,8 @@
 <script src="/web/habla.js"></script>
 <script src="/web/telefono.js"></script>
 <script src="/web/grafica.js"></script>
+<script src="/web/salud.js"></script>
+<script src="/web/ajustes.js"></script>
+<script src="/web/paginas.js"></script>
 </body>
 </html>

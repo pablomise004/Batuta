@@ -42,7 +42,7 @@ function conectar() {
   canal.binaryType = "arraybuffer";
   canal.onmessage = (e) => recibir(e.data);
   // Si Batuta se ha cerrado y abierto, puede ser otra versión: esta página sería la antigua
-  canal.onopen = () => caida && location.reload();
+  canal.onopen = () => (caida ? location.reload() : avisarSiMiro());
   canal.onclose = () => {
     caida = true;
     mostrarEstado({ camara: "desconectada", raton: false });
@@ -52,7 +52,8 @@ function conectar() {
 
 async function recibir(datos) {
   if (typeof datos === "string") {
-    const { voz, clave, audio, movil, servidor, clave_vista } = JSON.parse(datos);
+    const { voz, clave, audio, movil, servidor, clave_vista, salud } = JSON.parse(datos);
+    if (salud) recibirSalud(salud);
     if (clave_vista) recibirClaveVista(clave_vista);
     if (voz) recibirVoz(voz);
     if (clave !== undefined) recibirClave(clave);
@@ -70,10 +71,12 @@ async function recibir(datos) {
   }
   mostrarEstado(estado);
   apuntarLectura(estado);
+  ponerMarcha(estado);
   pintar = true;
+  if (miro()) animarMano();
 }
 
-const mandar = (orden) => canal.readyState === WebSocket.OPEN && canal.send(JSON.stringify(orden));
+const mandar = (orden) => canal?.readyState === WebSocket.OPEN && canal.send(JSON.stringify(orden));
 
 // ── Estado general ──
 
@@ -81,7 +84,7 @@ const PORTADA = {
   apagada: ["La cámara está apagada", "La imagen se analiza en tu ordenador: ni se guarda ni sale de aquí."],
   abriendo: ["Encendiendo la cámara…", "Tarda un par de segundos."],
   error: ["La cámara no funciona", ""],
-  desconectada: ["Batuta no está en marcha", "Ábrelo con iniciar.bat y esta página se conectará sola."],
+  desconectada: ["Batuta no está en marcha", "Ábrela y esta página se conectará sola."],
 };
 
 function mostrarEstado(e) {
@@ -101,16 +104,14 @@ function mostrarEstado(e) {
     }
     const ocupada = e.camara === "abriendo" || e.camara === "desconectada";
     $("portada-boton").hidden = ocupada;
-    $("camara").hidden = !encendida;
-    for (const b of [$("camara"), $("portada-boton")]) {
-      b.disabled = ocupada;
-      b.textContent = encendida ? "Apagar cámara" : "Encender cámara";
-    }
-    $("raton").disabled = $("fallo").disabled = $("rapida").disabled = !encendida;
+    $("camara").disabled = $("portada-boton").disabled = ocupada;
+    $("camara").textContent = encendida ? "Apagar cámara" : "Encender cámara";
+    $("raton").disabled = $("fallo").disabled = !encendida;
+    $("rapida").disabled = $("avisos").disabled = e.camara === "desconectada";
   }
   if (e.ajustes) {
     ponerAjustes(e.ajustes);
-    $("rapida").setAttribute("aria-pressed", e.ajustes.rapida);
+    $("rapida").setAttribute("aria-checked", e.ajustes.rapida);
     $("avisos").setAttribute("aria-checked", e.ajustes.avisos);
   }
   $("raton").setAttribute("aria-checked", e.raton);
@@ -178,6 +179,9 @@ function mostrarManos(e) {
   if ($("gesto").textContent !== titulo) {
     $("gesto").textContent = titulo;
     $("gesto-texto").textContent = texto;
+    const ficha = LEYENDA.find((g) => g.id === (e.pausado ? "pausa" : mano ? TARJETA[e.gesto] : "recolocar"));
+    $("gesto-dibujo").replaceChildren(...(ficha ? [dibujarGesto(ficha)] : []));
+    $("gesto-dibujo").classList.toggle("nadie", !mano);
   }
 
   for (const d of DEDOS) {
@@ -208,6 +212,10 @@ function mostrarManos(e) {
   $("t-manos").textContent = `${cifra(e.ms.manos)} ms`;
   $("t-gestos").textContent = `${cifra(e.ms.gestos, 1)} ms`;
   $("t-total").textContent = `${cifra(e.ms.total)} ms`;
+  $("t-imagen").textContent = `${cifra(e.ms.imagen, 1)} ms`;
+  const { manos, gestos, imagen, total } = e.ms;
+  for (const [paso, ms] of Object.entries({ espera: total - manos - gestos - imagen, manos, gestos, imagen }))
+    document.querySelector(`#recorrido [data-paso="${paso}"]`).style.flexGrow = Math.max(ms, 0).toFixed(1);
   $("t-luz").textContent = `${cifra((e.luz / 255) * 100)} %`;
   $("t-fps").parentElement.classList.toggle("mal", e.fps > 0 && e.fps < 20);
 
@@ -215,7 +223,7 @@ function mostrarManos(e) {
   if (e.fps >= 20 || !e.fps) lentoDesde = null;
   else lentoDesde ??= performance.now();
   const aviso = lentoDesde && performance.now() - lentoDesde > 2000
-    ? `Voy a tirones: con poca luz la cámara hace menos fotos. ${e.ajustes.rapida ? "Enciende una lámpara delante de ti." : "Activa «Cámara rápida»."}`
+    ? `Voy a tirones: con poca luz la cámara hace menos fotos. ${e.ajustes.rapida ? "Enciende una lámpara delante de ti." : "Activa «Cámara rápida» en Ajustes."}`
     : "";
   $("aviso").hidden = !aviso;
   $("aviso").textContent = aviso;
@@ -231,7 +239,7 @@ const ondas = [];
 const COLOR_BOTON = { izquierdo: color("indice"), derecho: color("corazon"), rueda: color("anular") };
 
 function etiqueta(texto, x, y, tinta = "#fff") {
-  g.font = '600 20px "Segoe UI Variable Text", "Segoe UI", sans-serif';
+  g.font = '600 20px Geist, "Segoe UI", sans-serif';
   const ancho = g.measureText(texto).width + 20;
   x = Math.max(8, Math.min(lienzo.width - ancho - 8, x - ancho / 2));
   y = Math.max(8, Math.min(lienzo.height - 42, y));
@@ -312,7 +320,7 @@ function dibujarMano(m, e, ahora) {
   }
 
   if (opciones.numeros) {
-    g.font = '600 15px "Segoe UI Variable Text", "Segoe UI", sans-serif';
+    g.font = '600 15px Geist, "Segoe UI", sans-serif';
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.lineWidth = 4;
@@ -487,8 +495,11 @@ function fotograma(ahora) {
     dibujar();
   }
   dibujar3D(ahora);
-  requestAnimationFrame(fotograma);
+  otro = miro() && ultimo.camara === "encendida" ? requestAnimationFrame(fotograma) : 0;
 }
+/** Solo se dibuja con la cámara encendida y esta página delante. */
+let otro = 0;
+const animarMano = () => (otro ||= requestAnimationFrame(fotograma));
 
 // ── Controles ──
 
@@ -517,6 +528,7 @@ function ponerAjuste(id, valor) {
   c.value = valor;
   c.style.setProperty("--parte", `${((c.value - c.min) / (c.max - c.min)) * 100}%`);
   $("v-" + id).textContent = AJUSTES[id](+c.value);
+  dibujarAjuste(id, +c.value);
 }
 function ponerAjustes(a) {
   if (performance.now() - tocado < 600) return; // mientras lo mueves, mandas tú
@@ -581,5 +593,4 @@ for (const b of document.querySelectorAll("[data-capa]")) {
   };
 }
 
-addEventListener("load", conectar); // la gráfica tiene que estar lista antes
-requestAnimationFrame(fotograma);
+addEventListener("load", conectar); // lo de los demás ficheros tiene que estar listo antes

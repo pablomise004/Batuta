@@ -5,8 +5,8 @@
 
 const COMO_VA_MOVIL = {
   sin_servidor: "El móvil y el ordenador se encuentran en tu servidor. Pon su dirección para empezar.",
-  conectando: "Conectando con tu servidor…",
-  dentro: "Conectado a tu servidor.",
+  conectando: "Buscando tu servidor…",
+  dentro: "Listo. El móvil y este ordenador ya pueden hablarse desde cualquier sitio.",
 };
 let movilAhora = null;
 let relojQr = 0;
@@ -18,10 +18,15 @@ function recibirMovil(m) {
   $("movil-servidor").hidden = !!m.servidor;
   $("movil-con-servidor").hidden = !m.servidor;
   $("movil-lista").replaceChildren(...m.moviles.map(fichaMovil));
-  $("movil-sitio").textContent = m.servidor ?? "";
+  const con = m.moviles.find((c) => c.conectado);
+  $("puente").dataset.que = m.que;
+  $("puente").classList.toggle("unido", dentro && !!con);
+  $("movil-titulo").textContent = con ? "Tu móvil está conectado" : "Batuta en el móvil";
+  $("movil-nombre").textContent = con?.nombre ?? "Tu móvil";
+  $("movil-sitio").textContent = m.servidor ?? "Tu servidor";
   $("movil-nuevo").disabled = !dentro;
   $("movil-nuevo").textContent = m.moviles.length ? "Añadir otro móvil" : "Añadir un móvil";
-  $("movil-nuevo").hidden = !!m.qr;
+  $("movil-nuevo").hidden = !!m.qr || !m.servidor;
   ponerQr(m.qr);
 }
 
@@ -85,9 +90,9 @@ $("movil-copiar").onclick = async () => {
 };
 let olvidar = 0;
 $("movil-otro").onclick = () => {
-  if (olvidar && performance.now() - olvidar > 450) return (olvidar = 0), ($("movil-otro").textContent = "Dejar de usarlo"), mandar({ movil: "quitar_servidor" });
+  if (olvidar && performance.now() - olvidar > 450) return (olvidar = 0), ($("movil-otro").textContent = "Dejar de usar este servidor"), mandar({ movil: "quitar_servidor" });
   if (olvidar) return;
   olvidar = performance.now();
   $("movil-otro").textContent = "¿Seguro? Se desvinculan todos";
-  setTimeout(() => { olvidar = 0; $("movil-otro").textContent = "Dejar de usarlo"; }, 3500);
+  setTimeout(() => { olvidar = 0; $("movil-otro").textContent = "Dejar de usar este servidor"; }, 3500);
 };

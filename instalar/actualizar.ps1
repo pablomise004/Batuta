@@ -25,7 +25,9 @@ foreach ($libreria in 'edge_tts', 'tabulate', 'typing_extensions.py', 'cryptogra
 Copy-Item "$batuta\*.py" $codigo -Exclude pruebas.py
 Copy-Item "$batuta\web\*" "$codigo\web" -Recurse -Force
 Copy-Item "$batuta\modelos\*" "$codigo\modelos" -Force
-Copy-Item "$batuta\isla\principal.js", "$batuta\isla\puente.js", "$batuta\isla\bandeja.ico" "$app\app"
+Copy-Item "$batuta\isla\*.js", "$batuta\isla\bandeja.ico" "$app\app"
+$version = [regex]::Match((Get-Content "$PSScriptRoot\empaquetar.py" -Raw), 'VERSION = "([\d.]+)"').Groups[1].Value
+Set-Content "$app\app\package.json" "{`"name`":`"batuta`",`"productName`":`"Batuta`",`"version`":`"$version`",`"main`":`"principal.js`"}" -NoNewline
 # El icono va dentro de Batuta.exe: solo se toca si ha cambiado, y con Batuta cerrada
 $icono = "$PSScriptRoot\salida\batuta.ico"
 $sello = "$app\batuta.ico"
@@ -35,7 +37,6 @@ if (-not (Test-Path $sello) -or (Get-FileHash $icono).Hash -ne (Get-FileHash $se
   $exe = Join-Path (Split-Path $app -Parent) 'Batuta.exe'
   if (Get-Process Batuta -ErrorAction SilentlyContinue) { 'El icono no se ha cambiado: cierra Batuta y repite' }
   else {
-    $version = [regex]::Match((Get-Content "$PSScriptRoot\empaquetar.py" -Raw), 'VERSION = "([\d.]+)"').Groups[1].Value
     Copy-Item $exe "$exe.nuevo" -Force
     & node "$PSScriptRoot\rotular.cjs" "$exe.nuevo" $icono $version
     if ($LASTEXITCODE -ne 0) { Remove-Item "$exe.nuevo"; throw 'No se ha podido poner el icono' }

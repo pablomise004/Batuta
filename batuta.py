@@ -19,8 +19,14 @@ import threading
 import webbrowser
 from pathlib import Path
 
+# Antes de cargar nada: memoria que se reserva y aquí no sirve. Son 480 MB por tener un hilo de cálculo por
+# núcleo, y 210 MB por preparar la tarjeta gráfica para algo que no la usa.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OPENCV_OPENCL_RUNTIME", "disabled")
+
 from aiohttp import WSMsgType, web
 
+import registro
 from grabacion import Grabadora
 from motor import Motor
 from movil import Movil
@@ -28,7 +34,7 @@ from musica import Musica
 from volumen import Volumen, vigilar_el_cero
 from voz import VOCES, Voz, decir
 
-PUERTO = 8777
+PUERTO = int(os.environ.get("BATUTA_PUERTO") or 8777)  # otro, solo para probar sin tocar la instalada
 WEB = Path(__file__).parent / "web"
 ISLA = Path(__file__).parent / "isla"
 # Instalada como aplicación, lo tuyo se guarda aparte para que no se pierda al actualizarla
@@ -49,7 +55,8 @@ class Difusor:
         self.bucle = None
         self.poner({"camara": "apagada", "raton": False})
         self.avisos = set()
-        self.version = self.version_musica = self.version_voz = self.version_movil = 0
+        self.version = self.version_musica = self.version_voz = self.version_movil = self.version_salud = 0
+        self.salud = None
         self.al_cambiar_musica = lambda: None
 
     @staticmethod
@@ -58,8 +65,13 @@ class Difusor:
         return len(texto).to_bytes(4, "little") + texto + jpg
 
     def poner(self, estado, jpg=b"", mini=b""):
-        """Guarda el estado tres veces: con la imagen, con ella en pequeño y sin ella."""
-        self.completo, self.con_mini, self.ligero = (self._empaquetar(estado, i) for i in (jpg, mini, b""))
+        self._estado, self._imagenes, self._hechos = estado, {"grande": jpg, "mini": mini, "": b""}, {}
+
+    def paquete(self, imagen=""):
+        """El estado con la imagen grande, con ella en pequeño o sin ella. Solo se prepara lo que alguien pide."""
+        if imagen not in self._hechos:
+            self._hechos[imagen] = self._empaquetar(self._estado, self._imagenes[imagen])
+        return self._hechos[imagen]
 
     def publicar(self, estado, jpg, mini):  # lo llama el hilo del motor
         if self.bucle and not self.bucle.is_closed():
@@ -80,6 +92,11 @@ class Difusor:
 
     def avisar_movil(self):
         self.version_movil += 1
+        self._despertar()
+
+    def contar(self, salud):
+        self.salud = salud
+        self.version_salud += 1
         self._despertar()
 
     def _despertar(self):
@@ -112,29 +129,39 @@ async def canal(peticion):
         raise web.HTTPForbidden()
     difusor, motor, musica, voz, movil = (peticion.app[k] for k in ("difusor", "motor", "musica", "voz", "movil"))
     es_isla = "isla" in peticion.query
+    viendo = not es_isla  # si tiene la cámara a la vista: solo entonces hace falta mandarle la imagen
+    if not es_isla:
+        peticion.app["contando"]["paginas"] += 1
+        contar_salud(peticion.app)
     ws = web.WebSocketResponse(heartbeat=10)
     await ws.prepare(peticion)
     aviso = asyncio.Event()
     aviso.set()
     difusor.avisos.add(aviso)
     motor.con_isla = motor.con_isla or es_isla
-    motor.visores += not es_isla
+    motor.visores += viendo
     voz.altavoces += es_isla
     if es_isla:
         await asyncio.to_thread(musica.empezar)
 
     async def enviar():
-        oida = hablada = vista = llamado = None
-        dicho = voz.audio and voz.audio[0]
+        oida = hablada = vista = llamado = contada = None
+        dicho, ensenada = voz.audio and voz.audio[0], voz.carpeta[0]
         while not ws.closed:
             await aviso.wait()
             aviso.clear()
             if hablada != difusor.version_voz:
                 hablada = difusor.version_voz
                 await ws.send_str(json.dumps({"voz": voz.estado}))
+            if not es_isla and contada != difusor.version_salud:
+                contada = difusor.version_salud
+                await ws.send_str(json.dumps({"salud": difusor.salud}))
             if llamado != difusor.version_movil:
                 llamado = difusor.version_movil
                 await ws.send_str(json.dumps({"movil": movil.estado}))
+            if es_isla and ensenada != voz.carpeta[0]:
+                ensenada = voz.carpeta[0]
+                await ws.send_str(json.dumps({"carpeta": voz.carpeta[1]}))
             if es_isla and voz.audio and dicho != voz.audio[0]:
                 dicho = voz.audio[0]
                 await ws.send_str(json.dumps({"audio": voz.audio[1]}))
@@ -144,8 +171,7 @@ async def canal(peticion):
             if vista == difusor.version:
                 continue
             vista = difusor.version
-            de_isla = difusor.con_mini if motor.con_mini else difusor.ligero
-            await ws.send_bytes(de_isla if es_isla else difusor.completo)
+            await ws.send_bytes(difusor.paquete(("mini" if motor.con_mini else "") if es_isla else "grande" if viendo else ""))
 
     tarea = asyncio.create_task(enviar())
     graba = False  # si es esta página la que está grabando
@@ -159,6 +185,9 @@ async def canal(peticion):
                 continue
             if not isinstance(orden, dict):
                 continue
+            if not es_isla and isinstance(orden.get("mirar"), bool):
+                motor.visores += orden["mirar"] - viendo
+                viendo = orden["mirar"]
             if isinstance(orden.get("camara"), bool):
                 motor.encender(orden["camara"])
             if isinstance(orden.get("raton"), bool):
@@ -210,13 +239,35 @@ async def canal(peticion):
             voz.altavoces -= 1
             motor.con_isla = motor.con_mini = False
         else:
-            motor.visores -= 1
+            motor.visores -= viendo
+            peticion.app["contando"]["paginas"] -= 1
         if graba:  # se ha cerrado la página a medias
             motor.probar(False)
             await asyncio.to_thread(motor.grabadora.terminar)
         if not difusor.avisos:
             asyncio.get_running_loop().call_later(ESPERA_SIN_NADIE, apagar_si_nadie, difusor, motor)
     return ws
+
+
+SALUD_CADA = 2  # segundos
+
+
+def contar_salud(app):
+    """Lo que gasta Batuta y lo último que ha pasado, mientras haya alguien en «Por dentro»."""
+    difusor, motor = app["difusor"], app["motor"]
+    if app["contando"]["tarea"]:
+        return
+
+    async def contar():
+        gasto = registro.Gasto()
+        await asyncio.to_thread(gasto.medir)
+        await asyncio.sleep(1)
+        while app["contando"]["paginas"]:
+            difusor.contar({"gasto": await asyncio.to_thread(gasto.medir), "nucleos": os.cpu_count(), "sucesos": await asyncio.to_thread(registro.ultimos)})
+            await asyncio.sleep(SALUD_CADA)
+        app["contando"]["tarea"] = None
+
+    app["contando"]["tarea"] = asyncio.create_task(contar())
 
 
 async def mandar_movil(ws, movil, orden):
@@ -251,6 +302,13 @@ def leer_ajustes(motor):
         cambiar_ajustes(motor, json.loads(AJUSTES.read_text(encoding="utf-8")))
     except (OSError, ValueError, AttributeError):
         pass  # no hay ajustes guardados o están rotos: valen los de fábrica
+
+
+def error_suelto(bucle, que):
+    bucle.default_exception_handler(que)
+    error = que.get("exception")
+    if not isinstance(error, (ConnectionError, asyncio.CancelledError)):  # cerrar una página no es un error
+        registro.suceso(f"Error suelto: {type(error).__name__ if error else ''} {error or que.get('message')}", "fallo")
 
 
 def salir():
@@ -312,6 +370,7 @@ def main():
     argumentos.add_argument("--desde-app", action="store_true", help="lo usa la aplicación instalada")
     op = argumentos.parse_args()
 
+    registro.empezar(DATOS)
     # Con el escalado de Windows al 125 % o 150 %, sin esto el cursor no llegaría a los bordes
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
 
@@ -324,18 +383,20 @@ def main():
     app["difusor"], app["motor"], app["musica"] = difusor, motor, Musica(difusor.avisar)
     app["voz"] = Voz(difusor.avisar_voz, motor, app["musica"], Volumen(), DATOS)
     app["movil"] = Movil(difusor.avisar_movil, app["voz"], motor, app["musica"], DATOS)
+    app["contando"] = {"tarea": None, "paginas": 0}
     difusor.al_cambiar_musica = app["movil"].suena
     app.add_routes([web.get("/", portada), web.get("/canal", canal), web.static("/web", WEB)])
 
     async def al_empezar(_):
         difusor.bucle = asyncio.get_running_loop()
+        difusor.bucle.set_exception_handler(error_suelto)
         motor.start()
         app["voz"].empezar()
         app["movil"].empezar()
         print(f"Batuta está en http://localhost:{PUERTO}  (Ctrl+C para cerrar)", flush=True)
         app["isla"] = None if op.sin_isla or op.desde_app else abrir_isla()
         if op.desde_app:
-            threading.Thread(target=salir_con_la_aplicacion, args=(difusor.bucle,), daemon=True).start()
+            threading.Thread(target=salir_con_la_aplicacion, args=(difusor.bucle,), daemon=True, name="la salida").start()
         elif not op.no_abrir and app["isla"] is None:  # desde la isla se abre con un botón
             webbrowser.open(f"http://localhost:{PUERTO}")
 
